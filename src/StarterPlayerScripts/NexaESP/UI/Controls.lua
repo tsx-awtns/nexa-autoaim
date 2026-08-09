@@ -855,9 +855,30 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 			ZIndex = 5,
 		})
 
-		local function ContentKey(Value)
+		local function IsUsableContent(Value)
 			if Value == nil then
+				return false
+			end
+
+			if type(Value) == "string" then
+				return Value ~= ""
+			end
+
+			-- Newer Roblox clients can return a native Content value instead of a
+			-- Lua string from GetUserThumbnailAsync.
+			local Success, ValueType = pcall(function()
+				return typeof(Value)
+			end)
+			return Success and ValueType == "Content"
+		end
+
+		local function ContentKey(Value)
+			if not IsUsableContent(Value) then
 				return nil
+			end
+
+			if type(Value) == "string" then
+				return Value
 			end
 
 			local Success, Result = pcall(tostring, Value)
@@ -865,34 +886,25 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 				return Result
 			end
 
-			return nil
+			-- The key is only used to avoid redundant requests.  Assignment still
+			-- uses the native Content object below.
+			return "<roblox-content>"
 		end
 
-		-- Never hide the fallback merely because a thumbnail URI was requested.
-		-- Roblox can still be preparing a user's thumbnail at that point.  Recent
-		-- clients can return a Content value here instead of a plain string, so
-		-- compare a stable string representation but assign the native value first.
-		local function RevealAvatar(Content)
+		local AvatarRequest = 0
+		local AvatarShown = false
+
+		-- GetUserThumbnailAsync returns `isReady` specifically for this decision.
+		-- Relying on ImageLabel.IsLoaded can be wrong after a previous empty image:
+		-- some clients keep it true while a newer thumbnail is still resolving.
+		local function ShowAvatar(Content, IsFinal)
 			local Key = ContentKey(Content)
 			if not Key or not Alive or not AvatarImage.Parent then
 				return false
 			end
-			if ContentKey(AvatarImage.Image) == Key then
-				return true
-			end
 
-			local function Finish()
-				if not Alive or not AvatarImage.Parent or ContentKey(AvatarImage.Image) ~= Key then
-					return
-				end
-
-				InitialLabel.Visible = false
-				Tween(AvatarImage, 0.18, {
-					ImageTransparency = 0,
-				})
-				SettleAvatar()
-			end
-
+			AvatarRequest = AvatarRequest + 1
+			local RequestId = AvatarRequest
 			local Assigned = pcall(function()
 				AvatarImage.Image = Content
 			end)
@@ -905,45 +917,50 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 				return false
 			end
 
-			AvatarImage.ImageTransparency = 1
-
-			-- Wait one scheduler turn before checking IsLoaded: an old empty image
-			-- can still report its previous value during the same frame.
-			task.defer(function()
-				task.wait()
-				for _ = 1, 60 do
-					if not Alive or not AvatarImage.Parent or ContentKey(AvatarImage.Image) ~= Key then
+			-- A direct rbxthumb request may render first, but the initial remains as
+			-- a legible fallback until Roblox confirms the final thumbnail.
+			AvatarImage.ImageTransparency = 0
+			if IsFinal then
+				task.defer(function()
+					if not Alive or not AvatarImage.Parent or RequestId ~= AvatarRequest or AvatarShown then
 						return
 					end
 
-					if AvatarImage.IsLoaded then
-						Finish()
-						return
-					end
-
-					task.wait(0.1)
-				end
-
-				SettleAvatar()
-			end)
+					AvatarShown = true
+					InitialLabel.Visible = false
+					SettleAvatar()
+				end)
+			end
 
 			return true
 		end
 
-
-		local AvatarStarted = false
-		if ContentKey(Avatar) then
-			AvatarStarted = RevealAvatar(Avatar)
-		end
-
 		local Players = Context.Players
 		local NumericUserId = tonumber(UserId)
+		local AvatarStarted = false
+		if IsUsableContent(Avatar) then
+			AvatarStarted = ShowAvatar(Avatar, false)
+		end
+
 		if Players and NumericUserId and NumericUserId > 0 then
+			-- This URI starts the thumbnail request immediately.  The API request
+			-- below remains authoritative and replaces it once Roblox reports a
+			-- prepared native thumbnail.
+			local FallbackUri = string.format(
+				"rbxthumb://type=AvatarHeadShot&id=%d&w=100&h=100",
+				NumericUserId
+			)
+			if not AvatarStarted then
+				AvatarStarted = ShowAvatar(FallbackUri, false)
+			end
+
 			task.spawn(function()
 				local LastContent = nil
-				local CandidateRevealed = AvatarStarted
-				for Attempt = 1, 8 do
-					if not Alive or not AvatarImage.Parent then
+				-- Keep retrying after the boot gate opens.  Roblox can report a valid
+				-- thumbnail URI before the avatar service marks it ready, particularly
+				-- for a player who just joined an experience.
+				for Attempt = 1, 18 do
+					if not Alive or not AvatarImage.Parent or AvatarShown then
 						return
 					end
 
@@ -951,37 +968,39 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 						return Players:GetUserThumbnailAsync(
 							NumericUserId,
 							Enum.ThumbnailType.HeadShot,
-							Enum.ThumbnailSize.Size150x150
+							Enum.ThumbnailSize.Size100x100
 						)
 					end)
 
 					local Key = Success and ContentKey(Content) or nil
-					if Success and Key then
-						if Key ~= LastContent then
-							LastContent = Key
-							CandidateRevealed = RevealAvatar(Content) or CandidateRevealed
-						end
-
-						if IsReady ~= false then
-							if not CandidateRevealed then
-								SettleAvatar()
-							end
-							return
-						end
+					if Key and (Key ~= LastContent or IsReady == true) then
+						LastContent = Key
+						AvatarStarted = ShowAvatar(Content, IsReady == true) or AvatarStarted
 					end
 
-					if Attempt < 8 then
-						task.wait(0.25 + Attempt * 0.12)
+					if IsReady == true then
+						if not AvatarStarted then
+							SettleAvatar()
+						end
+						return
 					end
-				end
 
-				if not CandidateRevealed then
-					SettleAvatar()
+					if Attempt < 18 then
+						task.wait(math.min(1.1, 0.18 + Attempt * 0.1))
+					end
 				end
 			end)
-		elseif not AvatarStarted then
+		else
 			SettleAvatar()
 		end
+
+		-- Loading the avatar must never keep the boot screen open forever.  The
+		-- initial remains visible when Roblox does not return a ready thumbnail.
+		task.delay(5.5, function()
+			if Alive and AvatarImage.Parent and not AvatarShown then
+				SettleAvatar()
+			end
+		end)
 
 		CreateText(Card, {
 			Position = UDim2.fromOffset(90, 18),

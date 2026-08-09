@@ -988,6 +988,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	local LoadingVisualAssetsReady = false
 	local LoadingProgress = 0
 	local LoadingStartedAt = os.clock()
+	local LoadingArtworkAssigned = false
 
 	local function SetLoadingProgress(Progress, Phase, Detail)
 		if Destroyed then
@@ -1012,13 +1013,23 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 
 	local function SetLoadingArtwork(AssetUri)
 		if type(AssetUri) ~= "string" or AssetUri == "" or Destroyed then
-			return
+			return false
 		end
 
-		LoadingArtwork.Image = AssetUri
+		local Assigned = pcall(function()
+			LoadingArtwork.Image = AssetUri
+		end)
+
+		if not Assigned then
+			return false
+		end
+
+		LoadingArtworkAssigned = true
 		Tween(LoadingArtwork, 0.22, {
 			ImageTransparency = 0.04,
 		})
+
+		return true
 	end
 
 	local function StartVisualAssets()
@@ -1042,7 +1053,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 
 		task.spawn(function()
 			local Success, AssetUri = pcall(LoadAsset, "LoadingScreenWolf")
-			if Success then
+			if Success and type(AssetUri) == "string" and AssetUri ~= "" then
 				SetLoadingArtwork(AssetUri)
 			end
 			FinishAssetRequest()
@@ -1052,6 +1063,9 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 			local Success, AssetUri = pcall(LoadAsset, "WolfBackground")
 			if Success then
 				SetBackgroundImage(AssetUri)
+				if not LoadingArtworkAssigned then
+					SetLoadingArtwork(AssetUri)
+				end
 			end
 			FinishAssetRequest()
 		end)

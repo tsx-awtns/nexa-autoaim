@@ -100,11 +100,24 @@ local AssetDefinitions = {
 		Format = "png",
 	},
 	LoadingScreenWolf = {
+		-- The CDN link is the preferred source for the loading artwork.  It is
+		-- intentionally paired with the repository copy below: Discord attachment
+		-- links can expire, while the shipped GIF remains a reliable fallback.
+		RemoteUrl = "https://cdn.discordapp.com/attachments/1279720190590062606/1536030697045622905/GIF_20260809_171708_621.gif?ex=6a79eb90&is=6a789a10&hm=ba514ef777f026eaf399ad3aa52b89ada9ed6d4d8ba978cabb98e46275183f9d",
 		RemotePath = "UI/Images/Gifs/LoadingScreen-wolf.gif",
-		CacheFile = "nexa_wolf_loading_r1.gif",
+		CacheFile = "nexa_wolf_loading_r3.gif",
 		Format = "gif",
 	},
 }
+
+-- A new source must not be hidden by an executor-session cache from an earlier
+-- run. Disk cache is also revisioned above, so the Discord source is attempted
+-- once before the durable GitHub fallback is used.
+local LOADING_GIF_CACHE_VERSION = "discord-r3"
+if AssetCache.__NEXA_WOLF_LOADING_GIF_VERSION ~= LOADING_GIF_CACHE_VERSION then
+	AssetCache.LoadingScreenWolf = nil
+	AssetCache.__NEXA_WOLF_LOADING_GIF_VERSION = LOADING_GIF_CACHE_VERSION
+end
 
 local function LoadAsset(Key)
 	local Definition = AssetDefinitions[Key]
@@ -158,11 +171,30 @@ local function LoadAsset(Key)
 		return nil
 	end
 
-	local Downloaded, Bytes = pcall(function()
-		return game:HttpGet(BASE_URL .. Definition.RemotePath)
-	end)
+	local Sources = {}
 
-	if not Downloaded or not IsValidAssetBytes(Definition, Bytes) then
+	if type(Definition.RemoteUrl) == "string" and Definition.RemoteUrl ~= "" then
+		table.insert(Sources, Definition.RemoteUrl)
+	end
+
+	if type(Definition.RemotePath) == "string" and Definition.RemotePath ~= "" then
+		table.insert(Sources, BASE_URL .. Definition.RemotePath)
+	end
+
+	local Bytes
+
+	for _, Url in ipairs(Sources) do
+		local Downloaded, Candidate = pcall(function()
+			return game:HttpGet(Url)
+		end)
+
+		if Downloaded and IsValidAssetBytes(Definition, Candidate) then
+			Bytes = Candidate
+			break
+		end
+	end
+
+	if not Bytes then
 		return nil
 	end
 
