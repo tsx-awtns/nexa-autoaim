@@ -1,6 +1,6 @@
 local Controls = {}
 
-function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged, I18n)
+function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged, I18n, AvatarViewport)
 	local Create = Primitives.Create
 	local Corner = Primitives.Corner
 	local Stroke = Primitives.Stroke
@@ -12,7 +12,47 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 	local Connections = {}
 	local LayoutOrders = setmetatable({}, { __mode = "k" })
 	local Alive = true
-	local ProfileAvatarReady = true
+	local ProfileAvatarPreviews = {}
+	local ProfileAvatarsStarted = false
+	local ProfileAvatarReady = false
+
+	local function RefreshProfileAvatarReady()
+		if not Alive then
+			ProfileAvatarReady = false
+			return
+		end
+		if not ProfileAvatarsStarted then
+			ProfileAvatarReady = false
+			return
+		end
+
+		for _, Preview in ipairs(ProfileAvatarPreviews) do
+			local Success, Ready = pcall(function()
+				return Preview:IsReady()
+			end)
+			if not Success or Ready ~= true then
+				ProfileAvatarReady = false
+				return
+			end
+		end
+
+		ProfileAvatarReady = true
+	end
+
+	local function StartProfileAvatars()
+		if not Alive or ProfileAvatarsStarted then
+			return
+		end
+
+		ProfileAvatarsStarted = true
+		ProfileAvatarReady = #ProfileAvatarPreviews == 0
+		for _, Preview in ipairs(ProfileAvatarPreviews) do
+			pcall(function()
+				Preview:Start()
+			end)
+		end
+		RefreshProfileAvatarReady()
+	end
 
 	local function T(Key, Fallback, Parameters)
 		if type(I18n) ~= "table" then
@@ -798,16 +838,6 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 	local function CreateProfile(Page, Profile)
 		Profile = type(Profile) == "table" and Profile or {}
 		ProfileAvatarReady = false
-		local AvatarSettled = false
-
-		local function SettleAvatar()
-			if AvatarSettled then
-				return
-			end
-
-			AvatarSettled = true
-			ProfileAvatarReady = true
-		end
 
 		local Name = tostring(GetProfileValue(Profile, { "DisplayName", "Name", "Username" }, "Player"))
 		local Handle = tostring(GetProfileValue(Profile, { "Handle", "Username", "Name" }, "Local player"))
@@ -830,34 +860,6 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 		Corner(AvatarMask, 99)
 		Stroke(AvatarMask, Theme.Canvas, 2, 0.2)
 		Gradient(AvatarMask, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
-
-		-- A ViewportFrame is an immediate, network-independent fallback.  It is
-		-- intentionally isolated in a WorldModel so the cloned character can never
-		-- affect the live character or the experience workspace.
-		local AvatarViewport = Create("ViewportFrame", {
-			Name = "AvatarViewport",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Ambient = Color3.fromRGB(184, 156, 226),
-			LightColor = Color3.fromRGB(255, 241, 250),
-			LightDirection = Vector3.new(-0.7, -0.8, -1),
-			ImageTransparency = 0,
-			Visible = false,
-			Active = false,
-			ZIndex = 4,
-			Parent = AvatarMask,
-		})
-		Corner(AvatarViewport, 99)
-
-		local AvatarWorld = Instance.new("WorldModel")
-		AvatarWorld.Name = "AvatarWorld"
-		AvatarWorld.Parent = AvatarViewport
-
-		local AvatarCamera = Instance.new("Camera")
-		AvatarCamera.Name = "AvatarCamera"
-		AvatarCamera.FieldOfView = 30
-		AvatarCamera.Parent = AvatarViewport
-		AvatarViewport.CurrentCamera = AvatarCamera
 
 		local AvatarImage = Create("ImageLabel", {
 			Name = "AvatarImage",
@@ -883,303 +885,49 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 			ZIndex = 6,
 		})
 
-		local function IsUsableContent(Value)
-			if type(Value) == "string" then
-				return Value ~= ""
+		local Preview
+		if type(AvatarViewport) == "table" and type(AvatarViewport.new) == "function" then
+			local Success, Result = pcall(AvatarViewport.new, {
+				Parent = AvatarMask,
+				LocalPlayer = Context.LocalPlayer,
+				Players = Context.Players,
+				ContentProvider = Context.ContentProvider,
+				UserId = UserId,
+				Thumbnail = Avatar,
+				ThumbnailImage = AvatarImage,
+				InitialLabel = InitialLabel,
+				Tween = Tween,
+				ZIndex = 4,
+				OnReady = function()
+					task.defer(RefreshProfileAvatarReady)
+				end,
+			})
+			if Success and type(Result) == "table" then
+				Preview = Result
 			end
-
-			local Success, ValueType = pcall(typeof, Value)
-			return Success and ValueType == "Content"
 		end
 
-		local function ContentKey(Value)
-			if not IsUsableContent(Value) then
-				return nil
-			end
-
-			if type(Value) == "string" then
-				return Value
-			end
-
-			local Success, Result = pcall(tostring, Value)
-			if Success and type(Result) == "string" and Result ~= "" then
-				return Result
-			end
-
-			return "<native-content>"
+		if not Preview then
+			local FallbackStarted = false
+			Preview = {
+				Start = function()
+					FallbackStarted = true
+					task.defer(RefreshProfileAvatarReady)
+				end,
+				IsReady = function()
+					return FallbackStarted
+				end,
+				Destroy = function() end,
+			}
 		end
 
-		local function AssignImageContent(ImageLabel, Content)
-			if not ImageLabel or not IsUsableContent(Content) then
-				return false
-			end
-
-			local ValueType = type(Content)
-			if ValueType ~= "string" then
-				local TypeOk, RobloxType = pcall(typeof, Content)
-				if TypeOk and RobloxType == "Content" then
-					local Assigned = pcall(function()
-						ImageLabel.ImageContent = Content
-					end)
-					if Assigned then
-						return true
-					end
-				end
-			end
-
-			local Key = ContentKey(Content)
-			return Key ~= nil and pcall(function()
-				ImageLabel.Image = Key
-			end)
-		end
-
-		local function IsImageLoaded(ImageLabel)
-			local Success, Loaded = pcall(function()
-				return ImageLabel.IsLoaded
-			end)
-			return Success and Loaded == true
-		end
-
-		local function WaitForImage(ImageLabel, Timeout)
-			local Deadline = os.clock() + Timeout
-			while Alive and ImageLabel and ImageLabel.Parent and os.clock() < Deadline do
-				if IsImageLoaded(ImageLabel) then
-					return true
-				end
-				task.wait(0.05)
-			end
-			return Alive and ImageLabel and ImageLabel.Parent and IsImageLoaded(ImageLabel) or false
-		end
-
-		local ViewportGeneration = 0
-		local function BuildViewportAvatar(Character)
-			if not Alive or not AvatarViewport.Parent or typeof(Character) ~= "Instance" then
-				return
-			end
-
-			ViewportGeneration = ViewportGeneration + 1
-			local Generation = ViewportGeneration
-			task.spawn(function()
-				local WasArchivable
-				pcall(function()
-					WasArchivable = Character.Archivable
-					Character.Archivable = true
-				end)
-
-				local Cloned, CharacterClone = pcall(function()
-					return Character:Clone()
-				end)
-
-				if WasArchivable ~= nil then
-					pcall(function()
-						Character.Archivable = WasArchivable
-					end)
-				end
-
-				if not Cloned or typeof(CharacterClone) ~= "Instance" then
-					return
-				end
-
-				for _, Descendant in ipairs(CharacterClone:GetDescendants()) do
-					if Descendant:IsA("BaseScript") or Descendant:IsA("ModuleScript") or Descendant:IsA("Sound") then
-						Descendant:Destroy()
-					elseif Descendant:IsA("BasePart") then
-						Descendant.Anchored = true
-						Descendant.CanCollide = false
-						Descendant.CanTouch = false
-						Descendant.CanQuery = false
-						Descendant.LocalTransparencyModifier = 0
-					elseif Descendant:IsA("Humanoid") then
-						Descendant.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-					end
-				end
-
-				local Focus = CharacterClone:FindFirstChild("Head", true)
-					or CharacterClone:FindFirstChild("UpperTorso", true)
-					or CharacterClone:FindFirstChild("Torso", true)
-				local RootPart = CharacterClone:FindFirstChild("HumanoidRootPart", true)
-					or CharacterClone:FindFirstChild("UpperTorso", true)
-					or CharacterClone:FindFirstChild("Torso", true)
-
-				if not Focus or not Focus:IsA("BasePart") or not RootPart or not RootPart:IsA("BasePart") then
-					CharacterClone:Destroy()
-					return
-				end
-
-				CharacterClone:PivotTo(CFrame.new())
-				Focus = CharacterClone:FindFirstChild(Focus.Name, true)
-				RootPart = CharacterClone:FindFirstChild(RootPart.Name, true)
-				if not Alive or not AvatarViewport.Parent or Generation ~= ViewportGeneration then
-					CharacterClone:Destroy()
-					return
-				end
-
-				AvatarWorld:ClearAllChildren()
-				CharacterClone.Name = "ProfileAvatarBust"
-				CharacterClone.Parent = AvatarWorld
-
-				local Target = Focus.Position - Vector3.new(0, math.max(0.18, Focus.Size.Y * 0.28), 0)
-				local Facing = RootPart.CFrame.LookVector
-				local Distance = math.max(3.8, Focus.Size.Magnitude * 2.3)
-				AvatarCamera.CFrame = CFrame.lookAt(Target + Facing * Distance, Target)
-				AvatarViewport.CurrentCamera = AvatarCamera
-				AvatarViewport.Visible = true
-
-				-- One rendered frame is enough for the local WorldModel to be a truthful
-				-- visual fallback for the startup readiness gate.
-				task.wait()
-				if Alive and AvatarViewport.Parent and Generation == ViewportGeneration then
-					SettleAvatar()
-				end
-			end)
-		end
-
-		local LocalPlayer = Context.LocalPlayer
-		if LocalPlayer then
-			if LocalPlayer.Character then
-				BuildViewportAvatar(LocalPlayer.Character)
-			end
-			table.insert(Connections, LocalPlayer.CharacterAdded:Connect(BuildViewportAvatar))
-			table.insert(Connections, LocalPlayer.CharacterAppearanceLoaded:Connect(BuildViewportAvatar))
-		end
-
-		local ContentProvider = Context.ContentProvider
-		if not ContentProvider then
+		table.insert(ProfileAvatarPreviews, Preview)
+		if ProfileAvatarsStarted then
 			pcall(function()
-				ContentProvider = game:GetService("ContentProvider")
+				Preview:Start()
 			end)
 		end
-
-		local AvatarShown = false
-		local AvatarCommitInProgress = false
-
-		local function ProbeImage(Content, Timeout)
-			if not Alive or AvatarShown or not IsUsableContent(Content) then
-				return false
-			end
-
-			local Probe = Instance.new("ImageLabel")
-			Probe.Name = "AvatarLoadProbe"
-			Probe.Position = UDim2.fromOffset(-4, -4)
-			Probe.Size = UDim2.fromOffset(1, 1)
-			Probe.BackgroundTransparency = 1
-			Probe.ImageTransparency = 1
-			Probe.Visible = true
-			Probe.Parent = AvatarMask
-
-			if not AssignImageContent(Probe, Content) then
-				Probe:Destroy()
-				return false
-			end
-
-			if ContentProvider and type(ContentProvider.PreloadAsync) == "function" then
-				task.spawn(function()
-					pcall(function()
-						ContentProvider:PreloadAsync({ Probe })
-					end)
-				end)
-			end
-
-			local Loaded = WaitForImage(Probe, Timeout)
-			if Probe.Parent then
-				Probe:Destroy()
-			end
-			return Loaded
-		end
-
-		local function CommitThumbnail(Content)
-			while Alive and AvatarCommitInProgress and not AvatarShown do
-				task.wait(0.03)
-			end
-			if not Alive or AvatarShown or not AvatarImage.Parent then
-				return AvatarShown
-			end
-
-			AvatarCommitInProgress = true
-			AvatarImage.ImageTransparency = 1
-			pcall(function()
-				AvatarImage.Image = ""
-			end)
-			task.wait()
-
-			local Assigned = Alive and AvatarImage.Parent and AssignImageContent(AvatarImage, Content)
-			local Loaded = Assigned and WaitForImage(AvatarImage, 2.5)
-			if Loaded and Alive and AvatarImage.Parent then
-				AvatarShown = true
-				Tween(AvatarImage, 0.18, {
-					ImageTransparency = 0,
-				})
-				Tween(InitialLabel, 0.12, {
-					TextTransparency = 1,
-				})
-				task.delay(0.12, function()
-					if Alive and InitialLabel.Parent and AvatarShown then
-						InitialLabel.Visible = false
-					end
-				end)
-				SettleAvatar()
-			end
-
-			AvatarCommitInProgress = false
-			return AvatarShown
-		end
-
-		local function TryThumbnail(Content, Timeout)
-			if ProbeImage(Content, Timeout) then
-				return CommitThumbnail(Content)
-			end
-			return false
-		end
-
-		if IsUsableContent(Avatar) then
-			task.spawn(function()
-				TryThumbnail(Avatar, 2.8)
-			end)
-		end
-
-		local Players = Context.Players
-		local NumericUserId = tonumber(UserId)
-		if Players and NumericUserId and NumericUserId > 0 then
-			local FallbackUri = string.format(
-				"rbxthumb://type=AvatarHeadShot&id=%d&w=100&h=100",
-				NumericUserId
-			)
-			task.spawn(function()
-				TryThumbnail(FallbackUri, 3)
-			end)
-
-			task.spawn(function()
-				local AttemptsByContent = {}
-				for Attempt = 1, 12 do
-					if not Alive or not AvatarImage.Parent or AvatarShown then
-						return
-					end
-
-					local Success, Content = pcall(function()
-						return Players:GetUserThumbnailAsync(
-							NumericUserId,
-							Enum.ThumbnailType.HeadShot,
-							Enum.ThumbnailSize.Size150x150
-						)
-					end)
-
-					local Key = Success and ContentKey(Content) or nil
-					if Key then
-						local Seen = AttemptsByContent[Key] or 0
-						if Seen < 2 then
-							AttemptsByContent[Key] = Seen + 1
-							if TryThumbnail(Content, 3.2) then
-								return
-							end
-						end
-					end
-
-					if Attempt < 12 then
-						task.wait(math.min(1.2, 0.2 + Attempt * 0.12))
-					end
-				end
-			end)
-		end
+		RefreshProfileAvatarReady()
 
 		CreateText(Card, {
 			Position = UDim2.fromOffset(90, 18),
@@ -1636,6 +1384,12 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 		end
 
 		Alive = false
+		for _, Preview in ipairs(ProfileAvatarPreviews) do
+			pcall(function()
+				Preview:Destroy()
+			end)
+		end
+		table.clear(ProfileAvatarPreviews)
 		for _, Connection in ipairs(Connections) do
 			Connection:Disconnect()
 		end
@@ -1653,8 +1407,10 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 		CreateProfile = CreateProfile,
 		CreateActionGrid = CreateActionGrid,
 		CreateSelect = CreateSelect,
+		StartProfileAvatars = StartProfileAvatars,
 		IsProfileAvatarReady = function()
-			return ProfileAvatarReady
+			RefreshProfileAvatarReady()
+			return ProfileAvatarsStarted and ProfileAvatarReady
 		end,
 		Destroy = Destroy,
 	}

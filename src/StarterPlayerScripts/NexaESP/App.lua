@@ -35,6 +35,7 @@ function App.start(Import, LoadAsset, Options)
 	local Theme = Import("Config/Theme")
 	local Runtime = Import("Core/Runtime")
 	local ESPController = Import("ESP/Controller")
+	local AvatarViewport = Import("UI/AvatarViewport")
 	local Controls = Import("UI/Controls")
 	local Navigator = Import("UI/Navigation")
 	local Pages = Import("UI/Pages")
@@ -101,7 +102,8 @@ function App.start(Import, LoadAsset, Options)
 				Refs.SetSidebarStatus(SettingsState)
 			end
 		end,
-		I18n
+		I18n,
+		AvatarViewport
 	)
 
 	local Navigation = Navigator.create(Refs, ThemeState, UIPrimitives, I18n)
@@ -163,17 +165,24 @@ function App.start(Import, LoadAsset, Options)
 		Loading.SetProgress(0.76, "STARTING ENGINE", "Preparing responsive visual controls.")
 	end
 
-	local function IsProfileAvatarReady()
-		if type(UIControls) ~= "table" or type(UIControls.IsProfileAvatarReady) ~= "function" then
-			return true
+	local ProfileAvatarsStarted = false
+	local function StartProfileAvatars()
+		if RuntimeHandle.Destroyed or ProfileAvatarsStarted then
+			return
 		end
 
-		local Success, Ready = pcall(UIControls.IsProfileAvatarReady)
-		return Success and Ready == true
+		ProfileAvatarsStarted = true
+		if type(UIControls) == "table" and type(UIControls.StartProfileAvatars) == "function" then
+			local Success, StartError = pcall(UIControls.StartProfileAvatars)
+			if not Success then
+				warn("[Nexa Avatar] Could not start the Home avatar: " .. tostring(StartError))
+			end
+		end
 	end
 
 	local function FinishStartup()
 		if type(Loading) ~= "table" or type(Loading.Complete) ~= "function" then
+			StartProfileAvatars()
 			return
 		end
 
@@ -181,37 +190,29 @@ function App.start(Import, LoadAsset, Options)
 			if type(Loading.SetProgress) == "function" then
 				Loading.SetProgress(1, "READY", "Refreshing your NEXA workspace.")
 			end
-			Loading.Complete(true)
+			Loading.Complete(true, StartProfileAvatars)
 			return
 		end
 
 		task.spawn(function()
 			local StartedAt = os.clock()
 			local Deadline = StartedAt + 20
-			local LastStage = nil
 			local LastProgressBucket = -1
 
 			while not RuntimeHandle.Destroyed and os.clock() < Deadline do
 				local AssetsReady = type(Loading.IsVisualAssetsReady) ~= "function" or Loading.IsVisualAssetsReady()
-				local AvatarReady = IsProfileAvatarReady()
 
-				if AssetsReady and AvatarReady then
+				if AssetsReady then
 					break
 				end
 
 				if type(Loading.SetProgress) == "function" then
-					local Stage = AssetsReady and "profile" or "assets"
 					local ElapsedRatio = math.clamp((os.clock() - StartedAt) / 20, 0, 1)
 					local WaitingProgress = 0.82 + ElapsedRatio * 0.12
 					local ProgressBucket = math.floor(ElapsedRatio * 20)
-					if Stage ~= LastStage or ProgressBucket ~= LastProgressBucket then
-						LastStage = Stage
+					if ProgressBucket ~= LastProgressBucket then
 						LastProgressBucket = ProgressBucket
-						if AssetsReady then
-							Loading.SetProgress(WaitingProgress, "PROFILE READY CHECK", "Rendering your Roblox avatar or its live 3D fallback.")
-						else
-							Loading.SetProgress(WaitingProgress, "LOADING WOLF ASSETS", "Rendering the animated wolf artwork and its safe fallback.")
-						end
+						Loading.SetProgress(WaitingProgress, "LOADING WOLF ASSETS", "Rendering the animated wolf artwork and its safe fallback.")
 					end
 				end
 
@@ -223,20 +224,17 @@ function App.start(Import, LoadAsset, Options)
 			end
 
 			local AssetsReady = type(Loading.IsVisualAssetsReady) ~= "function" or Loading.IsVisualAssetsReady()
-			local AvatarReady = IsProfileAvatarReady()
 			if type(Loading.SetProgress) == "function" then
-				if AssetsReady and AvatarReady then
-					Loading.SetProgress(0.96, "FINALIZING", "Your player profile and controls are ready.")
-				elseif not AssetsReady then
-					Loading.SetProgress(0.96, "ARTWORK FALLBACK", "The safe NEXA artwork will remain available while assets retry.")
+				if AssetsReady then
+					Loading.SetProgress(0.96, "FINALIZING", "The NEXA interface and wolf animation are ready.")
 				else
-					Loading.SetProgress(0.96, "3D PROFILE READY", "The live character preview remains visible while Roblox retries the thumbnail.")
+					Loading.SetProgress(0.96, "ARTWORK FALLBACK", "The safe NEXA artwork will remain available while assets retry.")
 				end
 			end
 
 			task.wait(0.16)
 			if not RuntimeHandle.Destroyed then
-				Loading.Complete(false)
+				Loading.Complete(false, StartProfileAvatars)
 			end
 		end)
 	end

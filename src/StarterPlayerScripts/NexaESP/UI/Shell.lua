@@ -7,6 +7,8 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	local Gradient = Primitives.Gradient
 	local Tween = Primitives.Tween
 	local Scale = Primitives.Scale
+	local RunService = Context.RunService
+	local ContentProvider = game:GetService("ContentProvider")
 
 	local function T(Key, Fallback, Parameters)
 		if type(I18n) ~= "table" then
@@ -977,6 +979,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 
 	local LoadingFinished = false
 	local LoadingCompletionQueued = false
+	local LoadingTransitionComplete = false
 	local LoadingAssetsStarted = false
 	local LoadingVisualAssetsReady = false
 	local LoadingFallbackVisible = false
@@ -986,11 +989,23 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	local LoadingFallbackRequest = 0
 	local LoadingAnimatedRequest = 0
 	local LoadingAnimationStarted = false
+	local LoadingAtlasConnection = nil
+	local LoadingAtlasWarningIssued = false
+	local LoadingCompletionCallbacks = {}
 	local LOADING_ATLAS_COLUMNS = 6
 	local LOADING_ATLAS_FRAME_COUNT = 31
 	local LOADING_ATLAS_FRAME_WIDTH = 320
 	local LOADING_ATLAS_FRAME_HEIGHT = 170
-	local LOADING_ATLAS_FRAME_TIME = 0.14
+	local LOADING_ATLAS_FRAME_INTERVAL = 1 / 12
+
+	local function WarnLoadingAtlasOnce(Message)
+		if LoadingAtlasWarningIssued then
+			return
+		end
+
+		LoadingAtlasWarningIssued = true
+		warn("[Nexa Loading] " .. tostring(Message))
+	end
 
 	local function SetLoadingProgress(Progress, Phase, Detail)
 		if Destroyed then
@@ -1014,6 +1029,19 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	end
 
 	local function AwaitLoadedImage(ImageObject, RequestId, GetCurrentRequest, OnLoaded)
+		-- PreloadAsync asks Roblox to resolve the assigned content immediately.  The
+		-- actual gate below still uses IsLoaded; queue length is deliberately not
+		-- treated as progress or readiness.
+		task.spawn(function()
+			if Destroyed or not ImageObject.Parent or GetCurrentRequest() ~= RequestId then
+				return
+			end
+
+			pcall(function()
+				ContentProvider:PreloadAsync({ ImageObject })
+			end)
+		end)
+
 		task.spawn(function()
 			-- IsLoaded can still describe the previous content during the assignment
 			-- frame.  Starting on the following frame avoids treating assignment as
@@ -1047,6 +1075,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		local GraceRemaining = math.max(0, 6 - (os.clock() - LoadingStartedAt))
 		task.delay(GraceRemaining, function()
 			if not Destroyed and LoadingFallbackVisible and not LoadingAnimatedVisible then
+				WarnLoadingAtlasOnce("The wolf atlas was not ready in time; using the static wolf fallback.")
 				LoadingVisualAssetsReady = true
 			end
 		end)
@@ -1088,26 +1117,56 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		return true
 	end
 
+	local function DisconnectLoadingAtlasAnimation()
+		local Connection = LoadingAtlasConnection
+		LoadingAtlasConnection = nil
+		LoadingAnimationStarted = false
+
+		if Connection then
+			Connection:Disconnect()
+		end
+	end
+
+	local function SetLoadingAtlasFrame(FrameIndex)
+		local ExactFrame = math.clamp(math.floor(FrameIndex), 0, LOADING_ATLAS_FRAME_COUNT - 1)
+		local Column = ExactFrame % LOADING_ATLAS_COLUMNS
+		local Row = math.floor(ExactFrame / LOADING_ATLAS_COLUMNS)
+		LoadingAnimatedArtwork.ImageRectOffset = Vector2.new(
+			Column * LOADING_ATLAS_FRAME_WIDTH,
+			Row * LOADING_ATLAS_FRAME_HEIGHT
+		)
+	end
+
 	local function StartLoadingAtlasAnimation(RequestId)
-		if LoadingAnimationStarted then
+		if LoadingAnimationStarted or LoadingAtlasConnection then
+			return
+		end
+		if not RunService or not RunService.RenderStepped then
 			return
 		end
 
+		local FrameIndex = 0
+		local Accumulator = 0
 		LoadingAnimationStarted = true
-		task.spawn(function()
-			local FrameIndex = 0
-			while not Destroyed
-				and LoadingAnimatedArtwork.Parent
-				and LoadingAnimatedRequest == RequestId do
-				local Column = FrameIndex % LOADING_ATLAS_COLUMNS
-				local Row = math.floor(FrameIndex / LOADING_ATLAS_COLUMNS)
-				LoadingAnimatedArtwork.ImageRectOffset = Vector2.new(
-					Column * LOADING_ATLAS_FRAME_WIDTH,
-					Row * LOADING_ATLAS_FRAME_HEIGHT
-				)
-				FrameIndex = (FrameIndex + 1) % LOADING_ATLAS_FRAME_COUNT
-				task.wait(LOADING_ATLAS_FRAME_TIME)
+		SetLoadingAtlasFrame(FrameIndex)
+
+		LoadingAtlasConnection = RunService.RenderStepped:Connect(function(DeltaTime)
+			if Destroyed
+				or not LoadingAnimatedArtwork.Parent
+				or LoadingAnimatedRequest ~= RequestId then
+				DisconnectLoadingAtlasAnimation()
+				return
 			end
+
+			Accumulator = Accumulator + math.max(0, tonumber(DeltaTime) or 0)
+			local FramesElapsed = math.floor(Accumulator / LOADING_ATLAS_FRAME_INTERVAL)
+			if FramesElapsed <= 0 then
+				return
+			end
+
+			Accumulator = Accumulator - FramesElapsed * LOADING_ATLAS_FRAME_INTERVAL
+			FrameIndex = (FrameIndex + FramesElapsed) % LOADING_ATLAS_FRAME_COUNT
+			SetLoadingAtlasFrame(FrameIndex)
 		end)
 	end
 
@@ -1116,6 +1175,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 			return false
 		end
 
+		DisconnectLoadingAtlasAnimation()
 		LoadingAnimatedRequest = LoadingAnimatedRequest + 1
 		local RequestId = LoadingAnimatedRequest
 		LoadingAnimatedArtwork.ImageTransparency = 1
@@ -1145,6 +1205,14 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 				end
 			end)
 		end)
+		task.delay(12, function()
+			if not Destroyed
+				and LoadingAnimatedArtwork.Parent
+				and LoadingAnimatedRequest == RequestId
+				and not LoadingAnimatedVisible then
+				WarnLoadingAtlasOnce("The wolf atlas did not decode; using the static wolf fallback.")
+			end
+		end)
 
 		return true
 	end
@@ -1163,6 +1231,8 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 			local Success, AssetUri = pcall(LoadAsset, "LoadingScreenWolfAtlas")
 			if Success and type(AssetUri) == "string" and AssetUri ~= "" then
 				SetLoadingAnimatedArtwork(AssetUri)
+			else
+				WarnLoadingAtlasOnce("The wolf atlas could not be resolved; using the static wolf fallback.")
 			end
 		end)
 
@@ -1182,8 +1252,32 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		end)
 	end
 
-	local function CompleteLoading(Instant)
-		if Destroyed or LoadingFinished or LoadingCompletionQueued then
+	local function FlushLoadingCompletionCallbacks()
+		local Callbacks = LoadingCompletionCallbacks
+		LoadingCompletionCallbacks = {}
+
+		for _, Callback in ipairs(Callbacks) do
+			pcall(Callback)
+		end
+	end
+
+	local function CompleteLoading(Instant, OnComplete)
+		if type(Instant) == "function" and OnComplete == nil then
+			OnComplete = Instant
+			Instant = false
+		end
+
+		if type(OnComplete) == "function" and not Destroyed then
+			if LoadingTransitionComplete then
+				task.defer(function()
+					pcall(OnComplete)
+				end)
+			else
+				table.insert(LoadingCompletionCallbacks, OnComplete)
+			end
+		end
+
+		if Destroyed or LoadingTransitionComplete or LoadingFinished or LoadingCompletionQueued then
 			return
 		end
 
@@ -1207,7 +1301,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 			WindowStack.GroupTransparency = 1
 			MainScale.Scale = 0.93
 
-			Tween(WindowStack, 0.34, {
+			local MainFade = Tween(WindowStack, 0.34, {
 				GroupTransparency = 0,
 			}, Enum.EasingStyle.Quint)
 			Tween(MainScale, 0.42, {
@@ -1217,13 +1311,42 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 				Position = UDim2.new(0.5, 0, 0.5, 0),
 			}, Enum.EasingStyle.Back)
 
+			local OverlayHidden = false
+			local MainVisible = false
+			local function FinishTransition()
+				if Destroyed or LoadingTransitionComplete or not OverlayHidden or not MainVisible then
+					return
+				end
+
+				LoadingTransitionComplete = true
+				FlushLoadingCompletionCallbacks()
+			end
+
+			MainFade.Completed:Once(function()
+				if Destroyed then
+					return
+				end
+
+				WindowStack.GroupTransparency = 0
+				MainVisible = WindowStack.Visible == true and Main.Visible == true
+				FinishTransition()
+			end)
+
 			local Fade = Tween(LoadingOverlay, 0.28, {
 				GroupTransparency = 1,
 			}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			Fade.Completed:Once(function()
+				DisconnectLoadingAtlasAnimation()
 				if not Destroyed and LoadingOverlay.Parent then
 					LoadingOverlay:Destroy()
 				end
+
+				if Destroyed then
+					return
+				end
+
+				OverlayHidden = LoadingOverlay.Parent == nil
+				FinishTransition()
 			end)
 		end)
 	end
@@ -1231,6 +1354,8 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	local function DestroyLoading()
 		LoadingCompletionQueued = true
 		LoadingFinished = true
+		DisconnectLoadingAtlasAnimation()
+		table.clear(LoadingCompletionCallbacks)
 		if LoadingOverlay.Parent then
 			LoadingOverlay:Destroy()
 		end
