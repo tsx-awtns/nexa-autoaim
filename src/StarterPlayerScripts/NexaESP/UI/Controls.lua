@@ -12,6 +12,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 	local Connections = {}
 	local LayoutOrders = setmetatable({}, { __mode = "k" })
 	local Alive = true
+	local ProfileAvatarReady = true
 
 	local function T(Key, Fallback, Parameters)
 		if type(I18n) ~= "table" then
@@ -796,6 +797,17 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 
 	local function CreateProfile(Page, Profile)
 		Profile = type(Profile) == "table" and Profile or {}
+		ProfileAvatarReady = false
+		local AvatarSettled = false
+
+		local function SettleAvatar()
+			if AvatarSettled then
+				return
+			end
+
+			AvatarSettled = true
+			ProfileAvatarReady = true
+		end
 
 		local Name = tostring(GetProfileValue(Profile, { "DisplayName", "Name", "Username" }, "Player"))
 		local Handle = tostring(GetProfileValue(Profile, { "Handle", "Username", "Name" }, "Local player"))
@@ -823,8 +835,8 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 			Name = "AvatarImage",
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			Image = type(Avatar) == "string" and Avatar or "",
-			ImageTransparency = type(Avatar) == "string" and Avatar ~= "" and 0 or 1,
+			Image = "",
+			ImageTransparency = 1,
 			ScaleType = Enum.ScaleType.Crop,
 			Active = false,
 			ZIndex = 4,
@@ -833,15 +845,143 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 		Corner(AvatarImage, 99)
 
 		local Initial = Name:sub(1, 1):upper()
-		CreateText(AvatarMask, {
+		local InitialLabel = CreateText(AvatarMask, {
 			Size = UDim2.fromScale(1, 1),
 			Text = Initial ~= "" and Initial or "P",
 			TextColor3 = Theme.Canvas,
 			TextSize = 23,
 			Font = Enum.Font.GothamBlack,
-			Visible = type(Avatar) ~= "string" or Avatar == "",
+			Visible = true,
 			ZIndex = 5,
 		})
+
+		local function ContentKey(Value)
+			if Value == nil then
+				return nil
+			end
+
+			local Success, Result = pcall(tostring, Value)
+			if Success and type(Result) == "string" and Result ~= "" then
+				return Result
+			end
+
+			return nil
+		end
+
+		-- Never hide the fallback merely because a thumbnail URI was requested.
+		-- Roblox can still be preparing a user's thumbnail at that point.  Recent
+		-- clients can return a Content value here instead of a plain string, so
+		-- compare a stable string representation but assign the native value first.
+		local function RevealAvatar(Content)
+			local Key = ContentKey(Content)
+			if not Key or not Alive or not AvatarImage.Parent then
+				return false
+			end
+			if ContentKey(AvatarImage.Image) == Key then
+				return true
+			end
+
+			local function Finish()
+				if not Alive or not AvatarImage.Parent or ContentKey(AvatarImage.Image) ~= Key then
+					return
+				end
+
+				InitialLabel.Visible = false
+				Tween(AvatarImage, 0.18, {
+					ImageTransparency = 0,
+				})
+				SettleAvatar()
+			end
+
+			local Assigned = pcall(function()
+				AvatarImage.Image = Content
+			end)
+			if not Assigned then
+				Assigned = pcall(function()
+					AvatarImage.Image = Key
+				end)
+			end
+			if not Assigned then
+				return false
+			end
+
+			AvatarImage.ImageTransparency = 1
+
+			-- Wait one scheduler turn before checking IsLoaded: an old empty image
+			-- can still report its previous value during the same frame.
+			task.defer(function()
+				task.wait()
+				for _ = 1, 60 do
+					if not Alive or not AvatarImage.Parent or ContentKey(AvatarImage.Image) ~= Key then
+						return
+					end
+
+					if AvatarImage.IsLoaded then
+						Finish()
+						return
+					end
+
+					task.wait(0.1)
+				end
+
+				SettleAvatar()
+			end)
+
+			return true
+		end
+
+
+		local AvatarStarted = false
+		if ContentKey(Avatar) then
+			AvatarStarted = RevealAvatar(Avatar)
+		end
+
+		local Players = Context.Players
+		local NumericUserId = tonumber(UserId)
+		if Players and NumericUserId and NumericUserId > 0 then
+			task.spawn(function()
+				local LastContent = nil
+				local CandidateRevealed = AvatarStarted
+				for Attempt = 1, 8 do
+					if not Alive or not AvatarImage.Parent then
+						return
+					end
+
+					local Success, Content, IsReady = pcall(function()
+						return Players:GetUserThumbnailAsync(
+							NumericUserId,
+							Enum.ThumbnailType.HeadShot,
+							Enum.ThumbnailSize.Size150x150
+						)
+					end)
+
+					local Key = Success and ContentKey(Content) or nil
+					if Success and Key then
+						if Key ~= LastContent then
+							LastContent = Key
+							CandidateRevealed = RevealAvatar(Content) or CandidateRevealed
+						end
+
+						if IsReady ~= false then
+							if not CandidateRevealed then
+								SettleAvatar()
+							end
+							return
+						end
+					end
+
+					if Attempt < 8 then
+						task.wait(0.25 + Attempt * 0.12)
+					end
+				end
+
+				if not CandidateRevealed then
+					SettleAvatar()
+				end
+			end)
+		elseif not AvatarStarted then
+			SettleAvatar()
+		end
 
 		CreateText(Card, {
 			Position = UDim2.fromOffset(90, 18),
@@ -1315,6 +1455,9 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged,
 		CreateProfile = CreateProfile,
 		CreateActionGrid = CreateActionGrid,
 		CreateSelect = CreateSelect,
+		IsProfileAvatarReady = function()
+			return ProfileAvatarReady
+		end,
 		Destroy = Destroy,
 	}
 end

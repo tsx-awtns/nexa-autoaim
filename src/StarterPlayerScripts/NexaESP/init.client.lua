@@ -59,6 +59,8 @@ local function Import(ModulePath)
 end
 
 local PNG_SIGNATURE = "\137PNG\r\n\26\n"
+local GIF87A_SIGNATURE = "GIF87a"
+local GIF89A_SIGNATURE = "GIF89a"
 local AssetCache = Environment.__NEXA_WOLF_ASSET_CACHE
 
 if type(AssetCache) ~= "table" then
@@ -66,21 +68,41 @@ if type(AssetCache) ~= "table" then
 	Environment.__NEXA_WOLF_ASSET_CACHE = AssetCache
 end
 
-local function IsPng(Bytes)
-	return type(Bytes) == "string" and Bytes:sub(1, #PNG_SIGNATURE) == PNG_SIGNATURE
+local function IsValidAssetBytes(Definition, Bytes)
+	if type(Bytes) ~= "string" then
+		return false
+	end
+
+	if Definition.Format == "gif" then
+		local Header = Bytes:sub(1, #GIF87A_SIGNATURE)
+		return Header == GIF87A_SIGNATURE or Header == GIF89A_SIGNATURE
+	end
+
+	if Definition.Format == "png" then
+		return Bytes:sub(1, #PNG_SIGNATURE) == PNG_SIGNATURE
+	end
+
+	return false
 end
 
--- Raw GitHub files are not valid ImageLabel content IDs.  Executors that expose
--- writefile + getcustomasset can turn the shipped PNG into a local asset; every
+-- Raw GitHub files are not valid ImageLabel content IDs. Executors that expose
+-- writefile + getcustomasset can turn the shipped image files into local assets; every
 -- other environment simply keeps the bright built-in background fallback.
 local AssetDefinitions = {
 	WolfBackground = {
 		RemotePath = "UI/Images/backgound-wolf.png",
 		CacheFile = "nexa_wolf_background_r1.png",
+		Format = "png",
 	},
 	WolfBarIcon = {
 		RemotePath = "UI/Images/bar-icon-wolf.png",
 		CacheFile = "nexa_wolf_bar_icon_r1.png",
+		Format = "png",
+	},
+	LoadingScreenWolf = {
+		RemotePath = "UI/Images/Gifs/LoadingScreen-wolf.gif",
+		CacheFile = "nexa_wolf_loading_r1.gif",
+		Format = "gif",
 	},
 }
 
@@ -115,7 +137,7 @@ local function LoadAsset(Key)
 			if type(readfile) == "function" then
 				local ReadOk, Bytes = pcall(readfile, CacheFile)
 
-				if not ReadOk or not IsPng(Bytes) then
+				if not ReadOk or not IsValidAssetBytes(Definition, Bytes) then
 					return nil
 				end
 			end
@@ -140,7 +162,7 @@ local function LoadAsset(Key)
 		return game:HttpGet(BASE_URL .. Definition.RemotePath)
 	end)
 
-	if not Downloaded or not IsPng(Bytes) then
+	if not Downloaded or not IsValidAssetBytes(Definition, Bytes) then
 		return nil
 	end
 

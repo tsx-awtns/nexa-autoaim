@@ -25,8 +25,9 @@ local function restoreSettings(Destination, Snapshot)
 	end
 end
 
-function App.start(Import, LoadAsset)
+function App.start(Import, LoadAsset, Options)
 	assert(type(Import) == "function", "App.start requires a module loader.")
+	Options = type(Options) == "table" and Options or {}
 
 	local Preferences = Import("Config/Preferences")
 	local Localization = Import("Config/Localization")
@@ -67,11 +68,24 @@ function App.start(Import, LoadAsset)
 	local ThemeState = Theme.new()
 	local UIPrimitives = Primitives.new(ThemeState, Context.TweenService)
 	local Refs = Shell.create(Context, ThemeState, UIPrimitives, LoadAsset, I18n)
+	local Loading = Refs.Loading
 	local RuntimeHandle = {
 		Destroyed = false,
 	}
 
+	if type(Loading) == "table" then
+		if type(Loading.SetProgress) == "function" then
+			Loading.SetProgress(0.08, "INITIALIZING NEXA", "Opening your local wolf workspace.")
+		end
+		if type(Loading.StartVisualAssets) == "function" then
+			Loading.StartVisualAssets()
+		end
+	end
+
 	Refs.SetSystemState(SettingsState.Enabled)
+	if type(Refs.SetSidebarStatus) == "function" then
+		Refs.SetSidebarStatus(SettingsState)
+	end
 
 	local UIControls = Controls.create(
 		Context,
@@ -82,11 +96,24 @@ function App.start(Import, LoadAsset)
 			if SettingName == "Enabled" then
 				Refs.SetSystemState(Value)
 			end
+
+			if type(Refs.SetSidebarStatus) == "function" then
+				Refs.SetSidebarStatus(SettingsState)
+			end
 		end,
 		I18n
 	)
 
 	local Navigation = Navigator.create(Refs, ThemeState, UIPrimitives, I18n)
+	if type(Loading) == "table" and type(Loading.SetProgress) == "function" then
+		Loading.SetProgress(0.34, "BUILDING INTERFACE", "Creating the NEXA control deck.")
+	end
+	local SidebarStatusConnection = nil
+	if Refs.SidebarStatusButton then
+		SidebarStatusConnection = Refs.SidebarStatusButton.Activated:Connect(function()
+			Navigation.OpenSection("ESP", "Overview")
+		end)
+	end
 	local RestartQueued = false
 
 	local function RebuildForLanguage()
@@ -105,7 +132,7 @@ function App.start(Import, LoadAsset)
 			end
 
 			RuntimeHandle:Destroy()
-			App.start(Import, LoadAsset)
+			App.start(Import, LoadAsset, { SkipLoading = true })
 		end)
 	end
 
@@ -113,6 +140,9 @@ function App.start(Import, LoadAsset)
 		OnLanguageChanged = RebuildForLanguage,
 	})
 	Navigation.SwitchPage("Home")
+	if type(Loading) == "table" and type(Loading.SetProgress) == "function" then
+		Loading.SetProgress(0.56, "SYNCING PROFILE", "Requesting your Roblox profile image.")
+	end
 
 	local Window = WindowController.bind(
 		Context,
@@ -129,12 +159,88 @@ function App.start(Import, LoadAsset)
 	local ESP = ESPController.start(Context, SettingsState, UIPrimitives)
 	local Pulse = StatusPulse.start(Refs, UIPrimitives)
 
+	if type(Loading) == "table" and type(Loading.SetProgress) == "function" then
+		Loading.SetProgress(0.76, "STARTING ENGINE", "Preparing responsive visual controls.")
+	end
+
+	local function IsProfileAvatarReady()
+		if type(UIControls) ~= "table" or type(UIControls.IsProfileAvatarReady) ~= "function" then
+			return true
+		end
+
+		local Success, Ready = pcall(UIControls.IsProfileAvatarReady)
+		return Success and Ready == true
+	end
+
+	local function FinishStartup()
+		if type(Loading) ~= "table" or type(Loading.Complete) ~= "function" then
+			return
+		end
+
+		if Options.SkipLoading then
+			if type(Loading.SetProgress) == "function" then
+				Loading.SetProgress(1, "READY", "Refreshing your NEXA workspace.")
+			end
+			Loading.Complete(true)
+			return
+		end
+
+		task.spawn(function()
+			local Deadline = os.clock() + 6
+			local LastStage = nil
+
+			while not RuntimeHandle.Destroyed and os.clock() < Deadline do
+				local AssetsReady = type(Loading.IsVisualAssetsReady) ~= "function" or Loading.IsVisualAssetsReady()
+				local AvatarReady = IsProfileAvatarReady()
+
+				if AssetsReady and AvatarReady then
+					break
+				end
+
+				if type(Loading.SetProgress) == "function" then
+					local Stage = AssetsReady and "profile" or "assets"
+					if Stage ~= LastStage then
+						LastStage = Stage
+						if AssetsReady then
+							Loading.SetProgress(0.86, "PROFILE READY CHECK", "Waiting for your Roblox avatar to finish loading.")
+						else
+							Loading.SetProgress(0.82, "LOADING WOLF ASSETS", "Preparing the local artwork and identity mark.")
+						end
+					end
+				end
+
+				task.wait(0.05)
+			end
+
+			if RuntimeHandle.Destroyed then
+				return
+			end
+
+			local AvatarReady = IsProfileAvatarReady()
+			if type(Loading.SetProgress) == "function" then
+				if AvatarReady then
+					Loading.SetProgress(0.96, "FINALIZING", "Your player profile and controls are ready.")
+				else
+					Loading.SetProgress(0.96, "PROFILE FALLBACK", "Your initial will remain visible until Roblox sends the avatar.")
+				end
+			end
+
+			task.wait(0.16)
+			if not RuntimeHandle.Destroyed then
+				Loading.Complete(false)
+			end
+		end)
+	end
+
 	function RuntimeHandle:Destroy()
 		if self.Destroyed then
 			return
 		end
 
 		self.Destroyed = true
+		if type(Loading) == "table" and type(Loading.Destroy) == "function" then
+			Loading.Destroy()
+		end
 
 		if Window then
 			Window.Destroy()
@@ -147,6 +253,10 @@ function App.start(Import, LoadAsset)
 		end
 		if Navigation then
 			Navigation.Destroy()
+		end
+		if SidebarStatusConnection then
+			SidebarStatusConnection:Disconnect()
+			SidebarStatusConnection = nil
 		end
 		if ESP then
 			ESP.Destroy()
@@ -169,6 +279,7 @@ function App.start(Import, LoadAsset)
 	end)
 
 	Environment.__NEXA_WOLF_RUNTIME = RuntimeHandle
+	FinishStartup()
 
 	print("[Nexa Wolf] Command deck loaded.")
 	return RuntimeHandle

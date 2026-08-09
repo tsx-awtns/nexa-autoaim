@@ -41,7 +41,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		Name = "NexaWolfRoot",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		GroupTransparency = 1,
+		GroupTransparency = 0,
 		Parent = ScreenGui,
 	})
 
@@ -51,6 +51,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		Position = UDim2.new(0.5, 0, 0.5, 16),
 		Size = UDim2.fromOffset(804, 494),
 		BackgroundTransparency = 1,
+		GroupTransparency = 1,
 		Parent = Root,
 	})
 	local MainScale = Scale(WindowStack, 0.93)
@@ -396,9 +397,9 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	})
 
 	local WolfStage = Create("CanvasGroup", {
-		Name = "WolfStage",
+		Name = "EspStatusCard",
 		Position = UDim2.fromOffset(10, 248),
-		Size = UDim2.new(1, -20, 1, -260),
+		Size = UDim2.new(1, -20, 0, 110),
 		BackgroundColor3 = Theme.Purple,
 		BackgroundTransparency = 0.22,
 		BorderSizePixel = 0,
@@ -409,52 +410,142 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	Stroke(WolfStage, Theme.Canvas, 1, 0.52)
 	Gradient(WolfStage, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
 
-	local WolfStageImage = Create("ImageLabel", {
-		Name = "WolfArtwork",
+	-- This used to be a heavily cropped duplicate of the wide background image.
+	-- It is now a real, always-visible ESP status card, so the sidebar stays
+	-- useful even when a local image API is unavailable.
+	local SidebarStatusButton = Create("TextButton", {
+		Name = "OpenEspStatus",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		ImageTransparency = 1,
-		ScaleType = Enum.ScaleType.Crop,
-		Active = false,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Active = true,
+		ZIndex = 2,
 		Parent = WolfStage,
 	})
-	Corner(WolfStageImage, 15)
 
-	local StageOverlay = Create("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Theme.Ink,
-		BackgroundTransparency = 0.58,
+	local SidebarStatusDot = Create("Frame", {
+		Position = UDim2.fromOffset(12, 27),
+		Size = UDim2.fromOffset(7, 7),
+		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
 		Active = false,
-		Parent = WolfStage,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
 	})
-	Corner(StageOverlay, 15)
-	Gradient(StageOverlay, Theme.Ink, Theme.Purple, 120)
+	Corner(SidebarStatusDot, 99)
 
 	Create("TextLabel", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 10, 1, -20),
-		Size = UDim2.new(1, -20, 0, 11),
+		Position = UDim2.fromOffset(12, 10),
+		Size = UDim2.new(1, -24, 0, 10),
 		BackgroundTransparency = 1,
-		Text = T("ui.wolfView", "WOLF VIEW"),
+		Text = T("ui.sidebarTitle", "ESP STATUS"),
 		TextColor3 = Theme.Canvas,
-		TextSize = 8,
+		TextSize = 7,
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = WolfStage,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
+	})
+
+	local SidebarStatusTitle = Create("TextLabel", {
+		Position = UDim2.fromOffset(24, 22),
+		Size = UDim2.new(1, -34, 0, 17),
+		BackgroundTransparency = 1,
+		Text = T("ui.sidebarIdle", "STANDBY"),
+		TextColor3 = Theme.Canvas,
+		TextSize = 10,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
+	})
+
+	local StageDivider = Create("Frame", {
+		Position = UDim2.fromOffset(12, 46),
+		Size = UDim2.new(1, -24, 0, 1),
+		BackgroundColor3 = Theme.Canvas,
+		BackgroundTransparency = 0.62,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
 	})
 
 	Create("TextLabel", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 10, 1, -8),
-		Size = UDim2.new(1, -20, 0, 9),
+		Position = UDim2.fromOffset(12, 54),
+		Size = UDim2.fromOffset(48, 9),
 		BackgroundTransparency = 1,
-		Text = T("ui.localSignal", "LOCAL SIGNAL"),
+		Text = T("ui.sidebarRange", "RANGE"),
 		TextColor3 = Theme.Lavender,
 		TextSize = 6,
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = WolfStage,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
+	})
+
+	local SidebarRangeValue = Create("TextLabel", {
+		Position = UDim2.fromOffset(12, 64),
+		Size = UDim2.fromOffset(50, 13),
+		BackgroundTransparency = 1,
+		Text = "1.5K",
+		TextColor3 = Theme.Canvas,
+		TextSize = 9,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
+	})
+
+	Create("TextLabel", {
+		Position = UDim2.fromOffset(67, 54),
+		Size = UDim2.fromOffset(42, 9),
+		BackgroundTransparency = 1,
+		Text = T("ui.sidebarCues", "CUES"),
+		TextColor3 = Theme.Lavender,
+		TextSize = 6,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
+	})
+
+	local SidebarCuesValue = Create("TextLabel", {
+		Position = UDim2.fromOffset(67, 64),
+		Size = UDim2.fromOffset(42, 13),
+		BackgroundTransparency = 1,
+		Text = "3 / 3",
+		TextColor3 = Theme.Canvas,
+		TextSize = 9,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
+		Parent = SidebarStatusButton,
+	})
+
+	local SidebarAction = Create("Frame", {
+		Position = UDim2.fromOffset(8, 85),
+		Size = UDim2.new(1, -16, 0, 17),
+		BackgroundColor3 = Theme.Canvas,
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 3,
+		Parent = SidebarStatusButton,
+	})
+	Corner(SidebarAction, 7)
+
+	Create("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = T("ui.sidebarOpen", "OPEN ESP >"),
+		TextColor3 = Theme.Canvas,
+		TextSize = 6,
+		Font = Enum.Font.GothamBold,
+		ZIndex = 4,
+		Parent = SidebarAction,
 	})
 
 	local ContentShadow = Create("Frame", {
@@ -631,6 +722,215 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	})
 	Corner(RestoreCloseButton, 9)
 
+	-- Startup stays in the same ScreenGui and the game scene is left untouched.
+	-- The frosted image treatment is scoped to this card; no Lighting blur effect
+	-- is created, so the experience itself never becomes blurry.
+	local LoadingOverlay = Create("CanvasGroup", {
+		Name = "StartupOverlay",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		GroupTransparency = 0,
+		ZIndex = 50,
+		Parent = Root,
+	})
+
+	local LoadingBlocker = Create("TextButton", {
+		Name = "InputBlocker",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Active = true,
+		ZIndex = 50,
+		Parent = LoadingOverlay,
+	})
+
+	local LoadingCard = Create("CanvasGroup", {
+		Name = "WolfStartupCard",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(500, 312),
+		BackgroundColor3 = Theme.Glass,
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 51,
+		Parent = LoadingOverlay,
+	})
+	Corner(LoadingCard, 26)
+	Stroke(LoadingCard, Theme.Stroke, 1, 0.18)
+	Gradient(LoadingCard, Theme.Canvas, Theme.Surface, 128, Theme.Surface2)
+	local LoadingScale = Scale(LoadingCard, 0.96)
+
+	local LoadingArtMask = Create("CanvasGroup", {
+		Name = "WolfLoadingArtworkMask",
+		Position = UDim2.fromOffset(14, 14),
+		Size = UDim2.new(1, -28, 0, 142),
+		BackgroundColor3 = Theme.PurpleLight,
+		BackgroundTransparency = 0.18,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 52,
+		Parent = LoadingCard,
+	})
+	Corner(LoadingArtMask, 19)
+	Gradient(LoadingArtMask, Theme.Peach, Theme.Lavender, 120, Theme.Purple)
+
+	local LoadingArtwork = Create("ImageLabel", {
+		Name = "LoadingScreenWolf",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = "",
+		ImageTransparency = 1,
+		ScaleType = Enum.ScaleType.Crop,
+		Active = false,
+		ZIndex = 53,
+		Parent = LoadingArtMask,
+	})
+
+	local LoadingFrost = Create("Frame", {
+		Name = "SoftFrostVeil",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.Canvas,
+		BackgroundTransparency = 0.38,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 54,
+		Parent = LoadingArtMask,
+	})
+	Gradient(LoadingFrost, Theme.Canvas, Theme.Lavender, 118, Theme.Peach)
+
+	local LoadingShine = Create("Frame", {
+		Name = "LoadingShine",
+		Position = UDim2.fromOffset(20, 18),
+		Size = UDim2.new(1, -40, 0, 2),
+		BackgroundColor3 = Theme.Canvas,
+		BackgroundTransparency = 0.24,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 55,
+		Parent = LoadingArtMask,
+	})
+	Corner(LoadingShine, 99)
+
+	local LoadingKicker = Create("TextLabel", {
+		Position = UDim2.fromOffset(22, 171),
+		Size = UDim2.new(1, -44, 0, 12),
+		BackgroundTransparency = 1,
+		Text = T("loader.kicker", "NEXA / WOLF STARTUP"),
+		TextColor3 = Theme.Purple,
+		TextSize = 8,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+
+	local LoadingPhase = Create("TextLabel", {
+		Position = UDim2.fromOffset(22, 185),
+		Size = UDim2.new(1, -44, 0, 22),
+		BackgroundTransparency = 1,
+		Text = T("loader.phase", "PREPARING YOUR WORKSPACE"),
+		TextColor3 = Theme.Text,
+		TextSize = 16,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+
+	local LoadingDetail = Create("TextLabel", {
+		Position = UDim2.fromOffset(22, 209),
+		Size = UDim2.new(1, -44, 0, 15),
+		BackgroundTransparency = 1,
+		Text = T("loader.detail", "Setting up your local visual session."),
+		TextColor3 = Theme.SubText,
+		TextSize = 9,
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+
+	local LoadingHint = Create("TextLabel", {
+		Position = UDim2.fromOffset(22, 228),
+		Size = UDim2.new(1, -44, 0, 13),
+		BackgroundTransparency = 1,
+		Text = T("loader.hintProfile", "Resolving your Roblox profile."),
+		TextColor3 = Theme.Muted,
+		TextSize = 8,
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+
+	local ProgressTrack = Create("Frame", {
+		Name = "ProgressTrack",
+		Position = UDim2.fromOffset(22, 252),
+		Size = UDim2.new(1, -44, 0, 8),
+		BackgroundColor3 = Theme.PurpleLight,
+		BackgroundTransparency = 0.48,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+	Corner(ProgressTrack, 99)
+
+	local ProgressFill = Create("Frame", {
+		Name = "ProgressFill",
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = Theme.Purple,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 56,
+		Parent = ProgressTrack,
+	})
+	Corner(ProgressFill, 99)
+	Gradient(ProgressFill, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
+
+	local LoadingPulse = Create("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = Theme.Canvas,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 57,
+		Parent = ProgressFill,
+	})
+	Corner(LoadingPulse, 99)
+	Stroke(LoadingPulse, Theme.Purple, 1, 0.16)
+
+	local LoadingPercent = Create("TextLabel", {
+		Position = UDim2.fromOffset(22, 269),
+		Size = UDim2.fromOffset(48, 15),
+		BackgroundTransparency = 1,
+		Text = "0%",
+		TextColor3 = Theme.Purple,
+		TextSize = 9,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+
+	local LoadingFooter = Create("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -22, 0, 269),
+		Size = UDim2.fromOffset(250, 15),
+		BackgroundTransparency = 1,
+		Text = T("loader.footer", "SECURE LOCAL SESSION"),
+		TextColor3 = Theme.Muted,
+		TextSize = 7,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 55,
+		Parent = LoadingCard,
+	})
+
 	local Destroyed = false
 
 	local function SetBackgroundImage(AssetUri)
@@ -640,8 +940,37 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 
 		PanelImage.Image = AssetUri
 		PanelImage.ImageTransparency = 0.06
-		WolfStageImage.Image = AssetUri
-		WolfStageImage.ImageTransparency = 0.08
+	end
+
+	local function FormatRange(Value)
+		local Numeric = math.max(0, math.floor(tonumber(Value) or 0))
+		if Numeric >= 1000 then
+			return string.format("%.1fK", Numeric / 1000)
+		end
+		return tostring(Numeric)
+	end
+
+	local function SetSidebarStatus(Settings)
+		Settings = type(Settings) == "table" and Settings or {}
+		local Enabled = Settings.Enabled == true
+		local Cues = 0
+
+		for _, SettingName in ipairs({ "ShowNames", "ShowDistance", "ShowHealth" }) do
+			if Settings[SettingName] == true then
+				Cues = Cues + 1
+			end
+		end
+
+		local StateColor = Enabled and Theme.Green or Theme.Purple
+		SidebarStatusDot.BackgroundColor3 = StateColor
+		SidebarStatusTitle.Text = Enabled and T("ui.sidebarActive", "ACTIVE") or T("ui.sidebarIdle", "STANDBY")
+		SidebarStatusTitle.TextColor3 = Theme.Canvas
+		SidebarRangeValue.Text = FormatRange(Settings.MaxDistance)
+		SidebarCuesValue.Text = tostring(Cues) .. " / 3"
+
+		Tween(WolfStage, 0.2, {
+			BackgroundColor3 = Enabled and Theme.PurpleLight or Theme.Purple,
+		})
 	end
 
 	local function SetTitleBarIcon(AssetUri)
@@ -653,6 +982,199 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		WolfMarkImage.ImageTransparency = 0
 		WolfFallback.Visible = false
 	end
+
+	local LoadingFinished = false
+	local LoadingAssetsStarted = false
+	local LoadingVisualAssetsReady = false
+	local LoadingProgress = 0
+	local LoadingStartedAt = os.clock()
+
+	local function SetLoadingProgress(Progress, Phase, Detail)
+		if Destroyed then
+			return
+		end
+
+		local Value = math.clamp(tonumber(Progress) or 0, 0, 1)
+		LoadingProgress = math.max(LoadingProgress, Value)
+
+		if type(Phase) == "string" and Phase ~= "" then
+			LoadingPhase.Text = Phase
+		end
+		if type(Detail) == "string" and Detail ~= "" then
+			LoadingDetail.Text = Detail
+		end
+
+		LoadingPercent.Text = string.format("%d%%", math.floor(LoadingProgress * 100 + 0.5))
+		Tween(ProgressFill, 0.24, {
+			Size = UDim2.new(LoadingProgress, 0, 1, 0),
+		}, Enum.EasingStyle.Quint)
+	end
+
+	local function SetLoadingArtwork(AssetUri)
+		if type(AssetUri) ~= "string" or AssetUri == "" or Destroyed then
+			return
+		end
+
+		LoadingArtwork.Image = AssetUri
+		Tween(LoadingArtwork, 0.22, {
+			ImageTransparency = 0.04,
+		})
+	end
+
+	local function StartVisualAssets()
+		if LoadingAssetsStarted then
+			return
+		end
+
+		LoadingAssetsStarted = true
+		if type(LoadAsset) ~= "function" then
+			LoadingVisualAssetsReady = true
+			return
+		end
+
+		local Pending = 3
+		local function FinishAssetRequest()
+			Pending = Pending - 1
+			if Pending <= 0 then
+				LoadingVisualAssetsReady = true
+			end
+		end
+
+		task.spawn(function()
+			local Success, AssetUri = pcall(LoadAsset, "LoadingScreenWolf")
+			if Success then
+				SetLoadingArtwork(AssetUri)
+			end
+			FinishAssetRequest()
+		end)
+
+		task.spawn(function()
+			local Success, AssetUri = pcall(LoadAsset, "WolfBackground")
+			if Success then
+				SetBackgroundImage(AssetUri)
+			end
+			FinishAssetRequest()
+		end)
+
+		task.spawn(function()
+			local Success, AssetUri = pcall(LoadAsset, "WolfBarIcon")
+			if Success then
+				SetTitleBarIcon(AssetUri)
+			end
+			FinishAssetRequest()
+		end)
+	end
+
+	local function CompleteLoading(Instant)
+		if Destroyed or LoadingFinished then
+			return
+		end
+
+		SetLoadingProgress(
+			1,
+			T("loader.ready", "YOUR WORKSPACE IS READY"),
+			T("loader.readyDetail", "Opening your NEXA command deck.")
+		)
+		LoadingFinished = true
+
+		local MinimumVisibleTime = Instant and 0 or 0.9
+		local RemainingTime = math.max(0, MinimumVisibleTime - (os.clock() - LoadingStartedAt))
+		task.delay(RemainingTime, function()
+			if Destroyed or not LoadingOverlay.Parent then
+				return
+			end
+
+			LoadingBlocker.Active = false
+			WindowStack.Visible = true
+			WindowStack.GroupTransparency = 1
+			MainScale.Scale = 0.93
+
+			Tween(WindowStack, 0.34, {
+				GroupTransparency = 0,
+			}, Enum.EasingStyle.Quint)
+			Tween(MainScale, 0.42, {
+				Scale = 1,
+			}, Enum.EasingStyle.Back)
+			Tween(WindowStack, 0.42, {
+				Position = UDim2.new(0.5, 0, 0.5, 0),
+			}, Enum.EasingStyle.Back)
+
+			local Fade = Tween(LoadingOverlay, 0.28, {
+				GroupTransparency = 1,
+			}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			Fade.Completed:Once(function()
+				if not Destroyed and LoadingOverlay.Parent then
+					LoadingOverlay:Destroy()
+				end
+			end)
+		end)
+	end
+
+	local function DestroyLoading()
+		LoadingFinished = true
+		if LoadingOverlay.Parent then
+			LoadingOverlay:Destroy()
+		end
+	end
+
+	local LoadingHints = {
+		T("loader.hintProfile", "Resolving your Roblox profile."),
+		T("loader.hintAssets", "Loading the wolf visual assets."),
+		T("loader.hintEngine", "Calibrating the visual engine."),
+		T("loader.hintControls", "Preparing responsive controls."),
+	}
+
+	task.defer(function()
+		if not Destroyed then
+			Tween(LoadingScale, 0.36, {
+				Scale = 1,
+			}, Enum.EasingStyle.Back)
+		end
+	end)
+
+	task.spawn(function()
+		local Index = 1
+		while not Destroyed and not LoadingFinished and LoadingOverlay.Parent do
+			LoadingHint.Text = LoadingHints[Index]
+			LoadingHint.TextTransparency = 0.22
+			Tween(LoadingHint, 0.18, {
+				TextTransparency = 0,
+			})
+
+			Index = (Index % #LoadingHints) + 1
+			task.wait(1.1)
+		end
+	end)
+
+	task.spawn(function()
+		while not Destroyed and not LoadingFinished and LoadingOverlay.Parent do
+			Tween(LoadingPulse, 0.55, {
+				BackgroundTransparency = 0.18,
+			})
+			task.wait(0.55)
+			Tween(LoadingPulse, 0.55, {
+				BackgroundTransparency = 0.58,
+			})
+			task.wait(0.55)
+		end
+	end)
+
+	-- A subtle camera-like drift keeps the supplied artwork alive even on clients
+	-- that expose a local GIF as a static first frame.
+	task.spawn(function()
+		while not Destroyed and not LoadingFinished and LoadingOverlay.Parent do
+			Tween(LoadingArtwork, 1.7, {
+				Position = UDim2.new(0, -10, 0, -5),
+				Size = UDim2.new(1, 20, 1, 10),
+			}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(1.7)
+			Tween(LoadingArtwork, 1.7, {
+				Position = UDim2.fromOffset(0, 0),
+				Size = UDim2.fromScale(1, 1),
+			}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(1.7)
+		end
+	end)
 
 	local function SetSystemState(Enabled)
 		local Color = Enabled and Theme.Green or Theme.Purple
@@ -671,46 +1193,11 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		end
 
 		Destroyed = true
+		DestroyLoading()
 
 		if ScreenGui.Parent then
 			ScreenGui:Destroy()
 		end
-	end
-
-	task.defer(function()
-		if Destroyed then
-			return
-		end
-
-		Tween(Root, 0.3, {
-			GroupTransparency = 0,
-		}, Enum.EasingStyle.Quint)
-
-		Tween(MainScale, 0.44, {
-			Scale = 1,
-		}, Enum.EasingStyle.Back)
-
-		Tween(WindowStack, 0.44, {
-			Position = UDim2.new(0.5, 0, 0.5, 0),
-		}, Enum.EasingStyle.Back)
-	end)
-
-	if type(LoadAsset) == "function" then
-		task.spawn(function()
-			local Success, AssetUri = pcall(LoadAsset, "WolfBackground")
-
-			if Success then
-				SetBackgroundImage(AssetUri)
-			end
-		end)
-
-		task.spawn(function()
-			local Success, AssetUri = pcall(LoadAsset, "WolfBarIcon")
-
-			if Success then
-				SetTitleBarIcon(AssetUri)
-			end
-		end)
 	end
 
 	return {
@@ -743,6 +1230,17 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		SetBackgroundImage = SetBackgroundImage,
 		SetTitleBarIcon = SetTitleBarIcon,
 		SetSystemState = SetSystemState,
+		SetSidebarStatus = SetSidebarStatus,
+		SidebarStatusButton = SidebarStatusButton,
+		Loading = {
+			SetProgress = SetLoadingProgress,
+			StartVisualAssets = StartVisualAssets,
+			IsVisualAssetsReady = function()
+				return LoadingVisualAssetsReady
+			end,
+			Complete = CompleteLoading,
+			Destroy = DestroyLoading,
+		},
 		Destroy = Destroy,
 	}
 end

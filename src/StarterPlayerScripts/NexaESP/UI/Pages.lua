@@ -76,11 +76,7 @@ local function getPlayerProfile(Context, I18n)
 		})
 	end
 
-	local Avatar = ""
 	local UserId = tonumber(Player.UserId)
-	if UserId and UserId > 0 then
-		Avatar = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(UserId) .. "&w=150&h=150"
-	end
 
 	return {
 		DisplayName = DisplayName or "Player",
@@ -88,7 +84,6 @@ local function getPlayerProfile(Context, I18n)
 		Handle = Username,
 		Status = Status,
 		UserId = UserId,
-		Avatar = Avatar,
 	}
 end
 
