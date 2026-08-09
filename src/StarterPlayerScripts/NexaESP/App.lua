@@ -34,8 +34,13 @@ function App.start(Import, LoadAsset, Options)
 	local Settings = Import("Config/Settings")
 	local Theme = Import("Config/Theme")
 	local Runtime = Import("Core/Runtime")
+	local AimAssist = Import("ESP/AimAssist")
 	local ESPController = Import("ESP/Controller")
+	local ThirdEye = Import("ESP/ThirdEye")
 	local AvatarViewport = Import("UI/AvatarViewport")
+	local ControlsBase = Import("UI/ControlsBase")
+	local ControlsInteractive = Import("UI/ControlsInteractive")
+	local ControlsProfile = Import("UI/ControlsProfile")
 	local Controls = Import("UI/Controls")
 	local Navigator = Import("UI/Navigation")
 	local Pages = Import("UI/Pages")
@@ -103,7 +108,12 @@ function App.start(Import, LoadAsset, Options)
 			end
 		end,
 		I18n,
-		AvatarViewport
+		AvatarViewport,
+		{
+			Base = ControlsBase,
+			Interactive = ControlsInteractive,
+			Profile = ControlsProfile,
+		}
 	)
 
 	local Navigation = Navigator.create(Refs, ThemeState, UIPrimitives, I18n)
@@ -134,12 +144,16 @@ function App.start(Import, LoadAsset, Options)
 			end
 
 			RuntimeHandle:Destroy()
-			App.start(Import, LoadAsset, { SkipLoading = true })
+			App.start(Import, LoadAsset, {
+				SkipLoading = true,
+				AimAssist = Options.AimAssist,
+			})
 		end)
 	end
 
 	Pages.build(Navigation.Pages, UIControls, Navigation, I18n, PreferencesState, Context, {
 		OnLanguageChanged = RebuildForLanguage,
+		Settings = SettingsState,
 	})
 	Navigation.SwitchPage("Home")
 	if type(Loading) == "table" and type(Loading.SetProgress) == "function" then
@@ -158,7 +172,8 @@ function App.start(Import, LoadAsset, Options)
 		}
 	)
 
-	local ESP = ESPController.start(Context, SettingsState, UIPrimitives)
+	local ESP = ESPController.start(Context, SettingsState, UIPrimitives, ThirdEye, Refs)
+	local Aim = AimAssist.start(Context, SettingsState, Options.AimAssist)
 	local Pulse = StatusPulse.start(Refs, UIPrimitives)
 
 	if type(Loading) == "table" and type(Loading.SetProgress) == "function" then
@@ -267,6 +282,9 @@ function App.start(Import, LoadAsset, Options)
 		end
 		if ESP then
 			ESP.Destroy()
+		end
+		if Aim then
+			Aim.Destroy()
 		end
 		if I18n and type(I18n.Destroy) == "function" then
 			I18n:Destroy()

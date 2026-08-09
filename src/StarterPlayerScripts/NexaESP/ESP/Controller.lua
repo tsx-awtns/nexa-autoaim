@@ -1,6 +1,6 @@
 local Controller = {}
 
-function Controller.start(Context, Settings, Primitives)
+function Controller.start(Context, Settings, Primitives, ThirdEye, Refs)
 	local Players = Context.Players
 	local RunService = Context.RunService
 	local LocalPlayer = Context.LocalPlayer
@@ -10,6 +10,16 @@ function Controller.start(Context, Settings, Primitives)
 	local RootConnections = {}
 	local Alive = true
 	local UpdateAccumulator = 0
+	local ThirdEyeHandle = nil
+
+	if type(ThirdEye) == "table" and type(ThirdEye.start) == "function" then
+		local Success, Result = pcall(ThirdEye.start, Context, Settings, Primitives, Refs)
+		if Success and type(Result) == "table" then
+			ThirdEyeHandle = Result
+		elseif not Success then
+			warn("[Nexa Wolf] Third Eye could not start: " .. tostring(Result))
+		end
+	end
 
 	local function TrackRoot(Connection)
 		table.insert(RootConnections, Connection)
@@ -229,7 +239,10 @@ function Controller.start(Context, Settings, Primitives)
 
 			local Distance = (LocalRoot.Position - Root.Position).Magnitude
 			local Ally = IsAlly(Player)
-			local Allowed = Ally and Settings.ShowAllies or Settings.ShowEnemies
+			-- Do not let the enemy fallback re-enable teammates when ShowAllies is
+			-- disabled. Third Eye uses the same explicit filter behavior.
+			local Allowed = (Ally and Settings.ShowAllies == true)
+				or ((not Ally) and Settings.ShowEnemies == true)
 			local Visible = Settings.Enabled and Allowed and Distance <= Settings.MaxDistance
 
 			Data.Highlight.Enabled = Visible
@@ -293,6 +306,11 @@ function Controller.start(Context, Settings, Primitives)
 		end
 
 		Alive = false
+
+		if ThirdEyeHandle and type(ThirdEyeHandle.Destroy) == "function" then
+			pcall(ThirdEyeHandle.Destroy)
+		end
+		ThirdEyeHandle = nil
 
 		for _, Connection in ipairs(RootConnections) do
 			Connection:Disconnect()

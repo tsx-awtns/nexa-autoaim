@@ -128,6 +128,7 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 	PageRefs = type(PageRefs) == "table" and PageRefs or {}
 	Controls = type(Controls) == "table" and Controls or {}
 	Options = type(Options) == "table" and Options or {}
+	local Settings = type(Options.Settings) == "table" and Options.Settings or {}
 
 	local HomePage = PageRefs.Home
 	local EspPages = PageRefs.ESP or {}
@@ -135,10 +136,11 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 	local TargetsPage = EspPages.Targets
 	local EnginePage = EspPages.Engine
 	local RangePage = EspPages.Range
+	local ThirdEyePage = EspPages.ThirdEye
 	local AutoAimPage = PageRefs.AutoAim
 	local SettingsPage = PageRefs.Settings
 
-	if not (HomePage and OverviewPage and TargetsPage and EnginePage and RangePage and AutoAimPage and SettingsPage) then
+	if not (HomePage and OverviewPage and TargetsPage and EnginePage and RangePage and ThirdEyePage and AutoAimPage and SettingsPage) then
 		warn("[Nexa Wolf] UI pages were not created by the navigator.")
 		return
 	end
@@ -178,7 +180,7 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 		},
 		{
 			Title = T("nav.autoAim", "Auto Aim"),
-			Description = T("home.autoAimDescription", "Aim assistance workspace for a future release."),
+			Description = T("home.autoAimDescription", "Configure local camera guidance for your own game."),
 			Callback = function()
 				openSection(Navigation, "AutoAim")
 			end,
@@ -298,18 +300,152 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 		" Studs"
 	)
 
-	-- This is intentionally presentation-only until a later, separate release
-	-- supplies an Auto Aim module. It does not touch any targeting behavior.
+	Controls.CreateSection(
+		ThirdEyePage,
+		T("thirdEye.title", "Third Eye"),
+		T("thirdEye.description", "Keep discreet peripheral cues for players outside your view.")
+	)
+	Controls.CreateToggle(
+		ThirdEyePage,
+		T("thirdEye.enabled", "Peripheral awareness"),
+		T("thirdEye.enabledHint", "Show edge cues for valid targets outside the active camera view."),
+		"ThirdEyeEnabled"
+	)
+	Controls.CreateToggleGrid(ThirdEyePage, {
+		{
+			Title = T("thirdEye.labels", "Cue labels"),
+			Description = T("thirdEye.labelsHint", "Show a compact player and distance label below each cue."),
+			Setting = "ThirdEyeShowLabels",
+		},
+		{
+			Title = T("thirdEye.pulse", "Proximity pulse"),
+			Description = T("thirdEye.pulseHint", "Make closer threats pulse faster and more brightly."),
+			Setting = "ThirdEyePulse",
+		},
+	})
+	Controls.CreateSlider(
+		ThirdEyePage,
+		T("thirdEye.range", "Awareness range"),
+		T("thirdEye.rangeHint", "Limit peripheral cues to nearby valid targets."),
+		"ThirdEyeMaxDistance",
+		50,
+		2500,
+		0,
+		" Studs"
+	)
+	Controls.CreateSection(
+		ThirdEyePage,
+		T("thirdEye.filters", "Target filters"),
+		T("thirdEye.filtersHint", "Third Eye follows the enemy and team filters from the Targets tab.")
+	)
+
+	-- Aim Assist deliberately owns only local camera guidance.  The runtime
+	-- module evaluates these values live, while equipped tools and the game
+	-- server remain responsible for activation, hit validation and damage.
 	Controls.CreateWelcome(
 		AutoAimPage,
-		T("autoAim.title", "Auto Aim"),
-		T("autoAim.description", "This module is reserved for a future release.")
+		T("autoAim.title", "Aim Assist"),
+		T("autoAim.description", "Tune local camera guidance for your own game.")
 	)
 	Controls.CreateSection(
 		AutoAimPage,
-		T("autoAim.status", "Not available yet"),
-		T("autoAim.description", "This module is reserved for a future release.")
+		T("autoAim.engine", "Aim Assist"),
+		T("autoAim.engineHint", "Enable local target guidance when you need it.")
 	)
+	Controls.CreateToggle(
+		AutoAimPage,
+		T("autoAim.enabled", "Aim Assist"),
+		T("autoAim.enabledHint", "Guide the camera toward an eligible target."),
+		"AimEnabled"
+	)
+	Controls.CreateSelect(
+		AutoAimPage,
+		T("autoAim.mode", "Acquisition mode"),
+		T("autoAim.modeHint", "Snap aims directly; radius lock acquires only targets near the reticle."),
+		Settings.AimMode or "Radius",
+		{
+			{ Value = "Radius", Label = T("autoAim.radiusLock", "Radius lock") },
+			{ Value = "Snap", Label = T("autoAim.snap", "Snap camera") },
+		},
+		function(Value)
+			Settings.AimMode = Value == "Snap" and "Snap" or "Radius"
+		end
+	)
+	Controls.CreateSelect(
+		AutoAimPage,
+		T("autoAim.targetPart", "Target area"),
+		T("autoAim.targetPartHint", "Choose a head or body point when it exists."),
+		Settings.AimTargetPart or "Head",
+		{
+			{ Value = "Head", Label = T("autoAim.head", "Head") },
+			{ Value = "Body", Label = T("autoAim.body", "Body") },
+		},
+		function(Value)
+			Settings.AimTargetPart = Value == "Body" and "Body" or "Head"
+		end
+	)
+	Controls.CreateToggleGrid(AutoAimPage, {
+		{
+			Title = T("autoAim.autoShoot", "Auto shoot"),
+			Description = T("autoAim.autoShootHint", "Activates only your equipped Tool while locked."),
+			Setting = "AimAutoShoot",
+		},
+		{
+			Title = T("autoAim.zoom", "Aim zoom"),
+			Description = T("autoAim.zoomHint", "Temporarily narrows the camera while a target is locked."),
+			Setting = "AimZoom",
+		},
+		{
+			Title = T("autoAim.throughWalls", "Through-wall targeting"),
+			Description = T("autoAim.throughWallsHint", "Selection only; the server must still validate every hit."),
+			Setting = "AimThroughWalls",
+		},
+	})
+	Controls.CreateSection(
+		AutoAimPage,
+		T("autoAim.filters", "Team safety"),
+		T("autoAim.filtersHint", "Same-team players and players marked NexaAlly are always excluded.")
+	)
+	Controls.CreateSliderGrid(AutoAimPage, {
+		{
+			Title = T("autoAim.radius", "Lock radius"),
+			Description = T("autoAim.radiusHint", "Screen-space radius used by Radius lock."),
+			Setting = "AimRadius",
+			Min = 25,
+			Max = 700,
+			Decimals = 0,
+			Suffix = " px",
+		},
+		{
+			Title = T("autoAim.maxDistance", "Maximum distance"),
+			Description = T("autoAim.maxDistanceHint", "Ignore candidates beyond this distance."),
+			Setting = "AimMaxDistance",
+			Min = 50,
+			Max = 5000,
+			Decimals = 0,
+			Suffix = " studs",
+		},
+	})
+	Controls.CreateSliderGrid(AutoAimPage, {
+		{
+			Title = T("autoAim.speed", "Aim speed"),
+			Description = T("autoAim.speedHint", "How quickly Radius lock turns the camera."),
+			Setting = "AimSpeed",
+			Min = 1,
+			Max = 30,
+			Decimals = 0,
+			Suffix = "x",
+		},
+		{
+			Title = T("autoAim.accuracy", "Accuracy"),
+			Description = T("autoAim.accuracyHint", "Lower values add a small, controlled spread."),
+			Setting = "AimAccuracy",
+			Min = 0,
+			Max = 100,
+			Decimals = 0,
+			Suffix = "%",
+		},
+	})
 
 	Controls.CreateSection(
 		SettingsPage,

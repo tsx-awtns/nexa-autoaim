@@ -14,6 +14,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	local Pages = {}
 	local TopButtons = {}
 	local EspButtons = {}
+	local EspTabOrder = { "Overview", "Targets", "Engine", "Range", "ThirdEye" }
 	local CurrentMain = nil
 	local CurrentEsp = nil
 	local Destroyed = false
@@ -26,9 +27,12 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		MainIconPart = 15,
 		MainText = 14,
 		EspRail = 20,
-		EspPill = 21,
-		EspButton = 22,
-		EspText = 23,
+		EspIdle = 21,
+		EspPill = 22,
+		EspButton = 23,
+		EspIconSlot = 24,
+		EspIcon = 25,
+		EspText = 25,
 	}
 
 	-- ScreenGui uses sibling-based Z ordering. Keep each interactive rail on a
@@ -64,7 +68,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			TitleKey = "autoAim.title",
 			Title = "Auto Aim",
 			SubtitleKey = "autoAim.description",
-			Subtitle = "This module is reserved for a future release.",
+			Subtitle = "Configure local camera guidance for your own game.",
 			Badge = "AIM",
 		},
 		Settings = {
@@ -114,6 +118,15 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			SubtitleKey = "esp.rangeHint",
 			Subtitle = "Set the maximum visual acquisition distance.",
 			Badge = "ESP 04",
+		},
+		ThirdEye = {
+			KickerKey = "thirdEye.eyebrow",
+			Kicker = "NEXA / PERIPHERAL AWARENESS",
+			TitleKey = "thirdEye.title",
+			Title = "Third Eye",
+			SubtitleKey = "thirdEye.description",
+			Subtitle = "Keep discreet peripheral cues for players outside your view.",
+			Badge = "ESP 05",
 		},
 	}
 
@@ -294,6 +307,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			Pages.ESP.Targets,
 			Pages.ESP.Engine,
 			Pages.ESP.Range,
+			Pages.ESP.ThirdEye,
 		}) do
 			Candidate.Visible = Candidate == Page
 		end
@@ -326,7 +340,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	local EspActivePill = Create("Frame", {
 		Name = "EspActiveTab",
 		Position = UDim2.fromOffset(3, 3),
-		Size = UDim2.new(0.25, -6, 1, -6),
+		Size = UDim2.new(1 / #EspTabOrder, -6, 1, -6),
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
 		Active = false,
@@ -334,6 +348,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		Parent = SubTabRail,
 	})
 	Corner(EspActivePill, 8)
+	Stroke(EspActivePill, Theme.Canvas, 1, 0.5)
 	Gradient(EspActivePill, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
 	local function RefreshMainButtons(Name)
@@ -356,13 +371,29 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 
 	local function RefreshEspButtons(Name)
 		for ButtonName, Data in pairs(EspButtons) do
+			local Active = ButtonName == Name
 			Tween(Data.Title, 0.15, {
-				TextColor3 = ButtonName == Name and Theme.Canvas or Theme.Text,
+				TextColor3 = Active and Theme.Canvas or Theme.Text,
 			})
+			Tween(Data.IdleSurface, 0.15, {
+				BackgroundColor3 = Theme.Surface,
+				BackgroundTransparency = Active and 1 or 0.72,
+			})
+			Tween(Data.IdleStroke, 0.15, {
+				Color = Active and Theme.PurpleLight or Theme.StrokeSoft,
+				Transparency = Active and 1 or 0.62,
+			})
+			Tween(Data.IconSlot, 0.15, {
+				BackgroundColor3 = Active and Theme.Canvas or Theme.Lavender,
+				BackgroundTransparency = Active and 0.62 or 0.42,
+			})
+			SetIconColor(Data.Icon, Active and Theme.Canvas or Theme.Purple)
+			Tween(Data.Scale, 0.12, { Scale = 1 })
 		end
 
+		local TabCount = #EspTabOrder
 		Tween(EspActivePill, 0.22, {
-			Position = UDim2.new((EspButtons[Name].Index - 1) * 0.25, 3, 0, 3),
+			Position = UDim2.new((EspButtons[Name].Index - 1) / TabCount, 3, 0, 3),
 		}, Enum.EasingStyle.Quint)
 	end
 
@@ -486,11 +517,102 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		}
 	end
 
+	local function CreateEspIcon(Parent, Name)
+		local Icon = Create("Frame", {
+			Name = Name .. "SubIcon",
+			Position = UDim2.new(0.5, -30, 0.5, -5),
+			Size = UDim2.fromOffset(10, 10),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = Layer.EspIcon,
+			Parent = Parent,
+		})
+		local Fills = {}
+		local Strokes = {}
+
+		local function Fill(Position, Size, Radius)
+			local Part = Create("Frame", {
+				Position = Position,
+				Size = Size,
+				BackgroundColor3 = Theme.Purple,
+				BorderSizePixel = 0,
+				Active = false,
+				ZIndex = Layer.EspIcon,
+				Parent = Icon,
+			})
+			Corner(Part, Radius or 2)
+			table.insert(Fills, Part)
+			return Part
+		end
+
+		local function Ring(Position, Size)
+			local Part = Create("Frame", {
+				Position = Position,
+				Size = Size,
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				Active = false,
+				ZIndex = Layer.EspIcon,
+				Parent = Icon,
+			})
+			Corner(Part, 99)
+			table.insert(Strokes, Stroke(Part, Theme.Purple, 1.15, 0))
+			return Part
+		end
+
+		if Name == "Overview" then
+			Fill(UDim2.fromOffset(0, 0), UDim2.fromOffset(4, 4), 1)
+			Fill(UDim2.fromOffset(6, 0), UDim2.fromOffset(4, 4), 1)
+			Fill(UDim2.fromOffset(0, 6), UDim2.fromOffset(4, 4), 1)
+			Fill(UDim2.fromOffset(6, 6), UDim2.fromOffset(4, 4), 1)
+		elseif Name == "Targets" then
+			Ring(UDim2.fromOffset(1, 1), UDim2.fromOffset(8, 8))
+			Fill(UDim2.fromOffset(4, 0), UDim2.fromOffset(2, 10), 1)
+			Fill(UDim2.fromOffset(0, 4), UDim2.fromOffset(10, 2), 1)
+		elseif Name == "Engine" then
+			Fill(UDim2.fromOffset(0, 1), UDim2.fromOffset(10, 2), 1)
+			Fill(UDim2.fromOffset(0, 4), UDim2.fromOffset(10, 2), 1)
+			Fill(UDim2.fromOffset(0, 7), UDim2.fromOffset(10, 2), 1)
+			Fill(UDim2.fromOffset(2, 0), UDim2.fromOffset(2, 4), 99)
+			Fill(UDim2.fromOffset(6, 3), UDim2.fromOffset(2, 4), 99)
+			Fill(UDim2.fromOffset(3, 6), UDim2.fromOffset(2, 4), 99)
+		elseif Name == "Range" then
+			Fill(UDim2.fromOffset(0, 4), UDim2.fromOffset(10, 2), 1)
+			Fill(UDim2.fromOffset(1, 1), UDim2.fromOffset(1, 8), 1)
+			Fill(UDim2.fromOffset(4, 3), UDim2.fromOffset(1, 4), 1)
+			Fill(UDim2.fromOffset(8, 1), UDim2.fromOffset(1, 8), 1)
+		else -- Third Eye
+			Ring(UDim2.fromOffset(0, 2), UDim2.fromOffset(10, 6))
+			Fill(UDim2.fromOffset(4, 4), UDim2.fromOffset(2, 2), 99)
+		end
+
+		return {
+			Fills = Fills,
+			Strokes = Strokes,
+		}
+	end
+
 	local function CreateEspButton(Name, Index)
+		local TabCount = #EspTabOrder
+		local IdleSurface = Create("Frame", {
+			Name = Name .. "SubTabSurface",
+			Position = UDim2.new((Index - 1) / TabCount, 3, 0, 3),
+			Size = UDim2.new(1 / TabCount, -6, 1, -6),
+			BackgroundColor3 = Theme.Surface,
+			BackgroundTransparency = 0.72,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = Layer.EspIdle,
+			Parent = SubTabRail,
+		})
+		Corner(IdleSurface, 8)
+		local IdleStroke = Stroke(IdleSurface, Theme.StrokeSoft, 1, 0.62)
+
 		local Button = Create("TextButton", {
 			Name = Name,
-			Position = UDim2.new((Index - 1) * 0.25, 0, 0, 0),
-			Size = UDim2.new(0.25, 0, 1, 0),
+			Position = UDim2.new((Index - 1) / TabCount, 0, 0, 0),
+			Size = UDim2.new(1 / TabCount, 0, 1, 0),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Text = "",
@@ -503,27 +625,102 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		})
 
 		local Title = Create("TextLabel", {
-			Size = UDim2.fromScale(1, 1),
+			Position = UDim2.new(0.5, -16, 0, 0),
+			Size = UDim2.new(0.5, 12, 1, 0),
 			BackgroundTransparency = 1,
 			Text = Name == "Overview" and T("esp.overview", "Overview")
 				or Name == "Targets" and T("esp.targets", "Targets")
 				or Name == "Engine" and T("nav.engine", "Engine")
-				or T("esp.range", "Range"),
+				or Name == "Range" and T("esp.range", "Range")
+				or T("thirdEye.title", "Third Eye"),
 			TextColor3 = Theme.Text,
 			TextSize = 8,
 			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 			Active = false,
 			ZIndex = Layer.EspText,
 			Parent = Button,
 		})
+		local IconSlot = Create("Frame", {
+			Name = Name .. "SubIconSlot",
+			Position = UDim2.new(0.5, -35, 0.5, -7),
+			Size = UDim2.fromOffset(14, 14),
+			BackgroundColor3 = Theme.Lavender,
+			BackgroundTransparency = 0.42,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = Layer.EspIconSlot,
+			Parent = Button,
+		})
+		Corner(IconSlot, 5)
+		local Icon = CreateEspIcon(Button, Name)
+		local ButtonScale = Scale(Button, 1)
 
 		Track(Button.Activated:Connect(function()
 			SwitchEspPage(Name)
 		end))
 
+		Track(Button.MouseEnter:Connect(function()
+			if Destroyed or CurrentEsp == Name then
+				return
+			end
+
+			Tween(IdleSurface, 0.14, {
+				BackgroundColor3 = Theme.Lavender,
+				BackgroundTransparency = 0.28,
+			})
+			Tween(IdleStroke, 0.14, {
+				Color = Theme.PurpleLight,
+				Transparency = 0.12,
+			})
+			Tween(IconSlot, 0.14, {
+				BackgroundColor3 = Theme.Canvas,
+				BackgroundTransparency = 0.22,
+			})
+			Tween(ButtonScale, 0.14, { Scale = 1.025 })
+		end))
+
+		Track(Button.MouseLeave:Connect(function()
+			if Destroyed or CurrentEsp == Name then
+				return
+			end
+
+			Tween(IdleSurface, 0.14, {
+				BackgroundColor3 = Theme.Surface,
+				BackgroundTransparency = 0.72,
+			})
+			Tween(IdleStroke, 0.14, {
+				Color = Theme.StrokeSoft,
+				Transparency = 0.62,
+			})
+			Tween(IconSlot, 0.14, {
+				BackgroundColor3 = Theme.Lavender,
+				BackgroundTransparency = 0.42,
+			})
+			Tween(ButtonScale, 0.14, { Scale = 1 })
+		end))
+
+		Track(Button.InputBegan:Connect(function(Input)
+			if not Destroyed and (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
+				Tween(ButtonScale, 0.08, { Scale = 0.96 })
+			end
+		end))
+
+		Track(Button.InputEnded:Connect(function(Input)
+			if not Destroyed and (Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
+				Tween(ButtonScale, 0.12, { Scale = CurrentEsp == Name and 1 or 1.025 })
+			end
+		end))
+
 		EspButtons[Name] = {
 			Index = Index,
 			Title = Title,
+			IdleSurface = IdleSurface,
+			IdleStroke = IdleStroke,
+			IconSlot = IconSlot,
+			Icon = Icon,
+			Scale = ButtonScale,
 		}
 	end
 
@@ -532,10 +729,9 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	CreateTopButton("AutoAim", 3)
 	CreateTopButton("Settings", 4)
 
-	CreateEspButton("Overview", 1)
-	CreateEspButton("Targets", 2)
-	CreateEspButton("Engine", 3)
-	CreateEspButton("Range", 4)
+	for Index, Name in ipairs(EspTabOrder) do
+		CreateEspButton(Name, Index)
+	end
 
 	Pages.Home = CreatePage("Home", 1)
 	Pages.ESP = {
@@ -543,9 +739,10 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		Targets = CreatePage("ESPTargets", 3),
 		Engine = CreatePage("ESPEngine", 4),
 		Range = CreatePage("ESPRange", 5),
+		ThirdEye = CreatePage("ESPThirdEye", 6),
 	}
-	Pages.AutoAim = CreatePage("AutoAim", 6)
-	Pages.Settings = CreatePage("Settings", 7)
+	Pages.AutoAim = CreatePage("AutoAim", 7)
+	Pages.Settings = CreatePage("Settings", 8)
 
 	local function Destroy()
 		if Destroyed then

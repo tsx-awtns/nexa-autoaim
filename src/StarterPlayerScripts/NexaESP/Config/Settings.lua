@@ -22,6 +22,26 @@ function Settings.new()
 	
 		EnemyColor = Color3.fromRGB(255, 85, 115),
 		AllyColor = Color3.fromRGB(80, 225, 160),
+
+		-- Third Eye is a peripheral HUD extension of ESP. It shares the existing
+		-- enemy/team filters and remains inactive until the ESP master switch is on.
+		ThirdEyeEnabled = true,
+		ThirdEyeShowLabels = true,
+		ThirdEyePulse = true,
+		ThirdEyeMaxDistance = 650,
+
+		-- Aim Assist is intentionally opt-in.  It has its own distance and
+		-- visibility filters so ESP settings never silently change aim behavior.
+		AimEnabled = false,
+		AimMode = "Radius",
+		AimAutoShoot = false,
+		AimZoom = false,
+		AimRadius = 180,
+		AimMaxDistance = 1500,
+		AimSpeed = 12,
+		AimAccuracy = 100,
+		AimTargetPart = "Head",
+		AimThroughWalls = false,
 	}
 end
 

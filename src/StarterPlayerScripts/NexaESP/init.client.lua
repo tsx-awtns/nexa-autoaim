@@ -8,9 +8,77 @@ if type(game.HttpGet) ~= "function" then
 	error("This loader requires game:HttpGet.", 0)
 end
 
+local Environment = type(getgenv) == "function" and getgenv() or _G
+
+-- GitHub's raw endpoint and some executors keep aggressively cached responses.
+-- A new token is generated for every bootstrap execution, so modules and assets
+-- requested by this runtime always use a fresh URL without changing their paths.
+local FetchSerial = (tonumber(Environment.__NEXA_WOLF_FETCH_SERIAL) or 0) + 1
+Environment.__NEXA_WOLF_FETCH_SERIAL = FetchSerial
+
+local RunNonce = table.concat({
+	tostring(os.time()),
+	tostring(math.floor(os.clock() * 1000000)),
+	tostring(FetchSerial),
+}, "-")
+
+local function WithCacheBuster(Url)
+	if type(Url) ~= "string" or Url == "" then
+		return Url
+	end
+
+	local FragmentStart = Url:find("#", 1, true)
+	local Base = FragmentStart and Url:sub(1, FragmentStart - 1) or Url
+	local Fragment = FragmentStart and Url:sub(FragmentStart) or ""
+	local Separator = Base:find("?", 1, true) and "&" or "?"
+
+	return Base .. Separator .. "nexa_fresh=" .. RunNonce .. Fragment
+end
+
+local function FetchFresh(Url)
+	-- Only Nexa's own raw-GitHub URLs are altered. Optional third-party URLs
+	-- can carry signed query strings, so keeping those intact preserves them.
+	if Url:sub(1, #BASE_URL) == BASE_URL then
+		return game:HttpGet(WithCacheBuster(Url))
+	end
+
+	return game:HttpGet(Url)
+end
+
+-- The initial loadstring call may itself have received an old cached
+-- init.client.lua. Refresh the bootstrap once, then let that fresh chunk run.
+-- If networking or compilation fails, execution deliberately falls through to
+-- this already-loaded copy instead of preventing the UI from starting.
+local SelfRefreshKey = "__NEXA_WOLF_INIT_SELF_REFRESHING"
+
+if Environment[SelfRefreshKey] ~= true then
+	Environment[SelfRefreshKey] = true
+
+	local RefreshUrl = BASE_URL .. "init.client.lua"
+	local Refreshed, FreshSourceOrError = pcall(FetchFresh, RefreshUrl)
+
+	if Refreshed and type(FreshSourceOrError) == "string" and #FreshSourceOrError > 0 then
+		local FreshChunk = loadstring(FreshSourceOrError, "@" .. WithCacheBuster(RefreshUrl))
+
+		if FreshChunk then
+			local Executed, ResultOrError = pcall(FreshChunk)
+			Environment[SelfRefreshKey] = nil
+
+			if Executed then
+				return ResultOrError
+			end
+		end
+	end
+
+	Environment[SelfRefreshKey] = nil
+end
+
 local ModuleCache = {}
 local Loading = {}
-local Environment = type(getgenv) == "function" and getgenv() or _G
+
+-- Set __NEXA_WOLF_FORCE_FRESH to false only when deliberately debugging an
+-- offline cache. Normal executions never reuse getgenv or local Nexa assets.
+local ForceFresh = Environment.__NEXA_WOLF_FORCE_FRESH ~= false
 
 local function Import(ModulePath)
 	if ModuleCache[ModulePath] ~= nil then
@@ -25,7 +93,7 @@ local function Import(ModulePath)
 
 	local URL = BASE_URL .. ModulePath .. ".lua"
 	local Fetched, SourceOrError = pcall(function()
-		return game:HttpGet(URL)
+		return FetchFresh(URL)
 	end)
 
 	if not Fetched then
@@ -59,13 +127,6 @@ local function Import(ModulePath)
 end
 
 local PNG_SIGNATURE = "\137PNG\r\n\26\n"
-local AssetCache = Environment.__NEXA_WOLF_ASSET_CACHE
-
-if type(AssetCache) ~= "table" then
-	AssetCache = {}
-	Environment.__NEXA_WOLF_ASSET_CACHE = AssetCache
-end
-
 local function IsValidAssetBytes(Definition, Bytes)
 	if type(Bytes) ~= "string" then
 		return false
@@ -102,6 +163,42 @@ local AssetDefinitions = {
 	},
 }
 
+-- These are the only files this loader ever clears. It intentionally does not
+-- enumerate, glob, or remove files outside the known Nexa cache entries.
+local function ClearKnownAssetCacheFiles()
+	if not ForceFresh or type(delfile) ~= "function" or type(isfile) ~= "function" then
+		return
+	end
+
+	for _, Definition in pairs(AssetDefinitions) do
+		local CacheFile = Definition.CacheFile
+
+		if type(CacheFile) == "string" and CacheFile ~= "" then
+			local ExistsOk, Exists = pcall(isfile, CacheFile)
+
+			if ExistsOk and Exists then
+				pcall(delfile, CacheFile)
+			end
+		end
+	end
+end
+
+local AssetCache
+
+if ForceFresh then
+	-- Do not retain getgenv asset URIs: they can point to an older local file.
+	AssetCache = {}
+	Environment.__NEXA_WOLF_ASSET_CACHE = AssetCache
+	ClearKnownAssetCacheFiles()
+else
+	AssetCache = Environment.__NEXA_WOLF_ASSET_CACHE
+
+	if type(AssetCache) ~= "table" then
+		AssetCache = {}
+		Environment.__NEXA_WOLF_ASSET_CACHE = AssetCache
+	end
+end
+
 local function LoadAsset(Key)
 	local Definition = AssetDefinitions[Key]
 
@@ -123,6 +220,10 @@ local function LoadAsset(Key)
 	local CacheFile = Definition.CacheFile
 
 	local function UseCache()
+		if ForceFresh then
+			return nil
+		end
+
 		if type(isfile) == "function" then
 			local ExistsOk, Exists = pcall(isfile, CacheFile)
 
@@ -168,7 +269,7 @@ local function LoadAsset(Key)
 
 	for _, Url in ipairs(Sources) do
 		local Downloaded, Candidate = pcall(function()
-			return game:HttpGet(Url)
+			return FetchFresh(Url)
 		end)
 
 		if Downloaded and IsValidAssetBytes(Definition, Candidate) then
@@ -187,7 +288,10 @@ local function LoadAsset(Key)
 		return nil
 	end
 
-	local AssetUri = UseCache()
+	-- ForceFresh intentionally bypasses UseCache above. The bytes were just
+	-- validated and written, so resolve this exact known file directly instead.
+	local AssetOk, AssetUri = pcall(CustomAsset, CacheFile)
+	AssetUri = AssetOk and type(AssetUri) == "string" and AssetUri or nil
 
 	if AssetUri then
 		AssetCache[Key] = AssetUri
