@@ -34,6 +34,9 @@ function Settings.new()
 		-- visibility filters so ESP settings never silently change aim behavior.
 		AimEnabled = false,
 		AimMode = "Radius",
+		-- Kept separate from acquisition: players can tune the radius without
+		-- permanently drawing an aim overlay over their game.
+		AimShowRadius = false,
 		AimAutoShoot = false,
 		AimZoom = false,
 		AimRadius = 180,

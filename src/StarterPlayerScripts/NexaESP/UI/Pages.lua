@@ -389,6 +389,12 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 			Settings.AimTargetPart = Value == "Body" and "Body" or "Head"
 		end
 	)
+	Controls.CreateToggle(
+		AutoAimPage,
+		T("autoAim.showRadius", "Show lock radius"),
+		T("autoAim.showRadiusHint", "Draw the active Radius lock area around the reticle."),
+		"AimShowRadius"
+	)
 	Controls.CreateToggleGrid(AutoAimPage, {
 		{
 			Title = T("autoAim.autoShoot", "Auto shoot"),
