@@ -6,14 +6,6 @@ function Pages.build(PageRefs, Controls)
 	local VisualsPage = PageRefs.Visuals
 	local RangePage = PageRefs.Range
 
-	Controls.CreateHero(
-		OverviewPage,
-		"NEXA WOLF // SENTINEL ONLINE",
-		"Sentinel Core",
-		"Your visual command layer is unified, responsive and ready to track the field.",
-		"WOLF ENGINE"
-	)
-
 	Controls.CreateSection(
 		OverviewPage,
 		"Core controls",
@@ -45,14 +37,6 @@ function Pages.build(PageRefs, Controls)
 		},
 	})
 
-	Controls.CreateHero(
-		TargetsPage,
-		"WOLF PROTOCOL // FILTER MATRIX",
-		"Target Protocol",
-		"Every target rule lives in one focused layer—no detached menus, no hidden states.",
-		"FILTER MATRIX"
-	)
-
 	Controls.CreateSection(
 		TargetsPage,
 		"Visibility rules",
@@ -76,14 +60,6 @@ function Pages.build(PageRefs, Controls)
 			Setting = "UseTeamColors",
 		},
 	})
-
-	Controls.CreateHero(
-		VisualsPage,
-		"WOLF PROTOCOL // ATMOSPHERE",
-		"Visual Atmosphere",
-		"Shape the perceived depth of your highlights without losing clarity.",
-		"VISUAL LAYER"
-	)
 
 	Controls.CreateSection(
 		VisualsPage,
@@ -122,14 +98,6 @@ function Pages.build(PageRefs, Controls)
 			Decimals = 2,
 		},
 	})
-
-	Controls.CreateHero(
-		RangePage,
-		"WOLF PROTOCOL // PERCEPTION",
-		"Perception Range",
-		"Give the system a clear horizon and keep performance intentional.",
-		"RANGE VECTOR"
-	)
 
 	Controls.CreateSection(
 		RangePage,

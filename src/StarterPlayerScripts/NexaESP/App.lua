@@ -1,6 +1,6 @@
 local App = {}
 
-function App.start(Import)
+function App.start(Import, LoadAsset)
 	assert(type(Import) == "function", "App.start requires a module loader.")
 
 	local Settings = Import("Config/Settings")
@@ -34,7 +34,7 @@ function App.start(Import)
 	local SettingsState = Settings.new()
 	local ThemeState = Theme.new()
 	local UIPrimitives = Primitives.new(ThemeState, Context.TweenService)
-	local Refs = Shell.create(Context, ThemeState, UIPrimitives)
+	local Refs = Shell.create(Context, ThemeState, UIPrimitives, LoadAsset)
 	local RuntimeHandle = {
 		Destroyed = false,
 	}

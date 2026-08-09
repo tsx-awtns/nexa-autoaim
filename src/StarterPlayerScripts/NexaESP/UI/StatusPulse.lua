@@ -15,10 +15,6 @@ function StatusPulse.start(Refs, Primitives)
 				BackgroundTransparency = 0.38,
 			}, Enum.EasingStyle.Sine)
 
-			Tween(Refs.AuraCenter, 1.1, {
-				BackgroundTransparency = 0.72,
-			}, Enum.EasingStyle.Sine)
-
 			task.wait(0.78)
 
 			if not Alive or not Refs.ScreenGui.Parent then
@@ -32,10 +28,6 @@ function StatusPulse.start(Refs, Primitives)
 
 			Tween(Refs.StatusDot, 0.34, {
 				BackgroundTransparency = 0,
-			}, Enum.EasingStyle.Sine)
-
-			Tween(Refs.AuraCenter, 1.1, {
-				BackgroundTransparency = 0.8,
 			}, Enum.EasingStyle.Sine)
 
 			task.wait(0.66)

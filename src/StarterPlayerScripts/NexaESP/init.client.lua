@@ -10,6 +10,7 @@ end
 
 local ModuleCache = {}
 local Loading = {}
+local Environment = type(getgenv) == "function" and getgenv() or _G
 
 local function Import(ModulePath)
 	if ModuleCache[ModulePath] ~= nil then
@@ -57,7 +58,94 @@ local function Import(ModulePath)
 	return ModuleOrError
 end
 
-local Environment = type(getgenv) == "function" and getgenv() or _G
+local PNG_SIGNATURE = "\137PNG\r\n\26\n"
+local AssetCache = Environment.__NEXA_WOLF_ASSET_CACHE
+
+if type(AssetCache) ~= "table" then
+	AssetCache = {}
+	Environment.__NEXA_WOLF_ASSET_CACHE = AssetCache
+end
+
+local function IsPng(Bytes)
+	return type(Bytes) == "string" and Bytes:sub(1, #PNG_SIGNATURE) == PNG_SIGNATURE
+end
+
+-- Raw GitHub files are not valid ImageLabel content IDs.  Executors that expose
+-- writefile + getcustomasset can turn the shipped PNG into a local asset; every
+-- other environment simply keeps the bright built-in background fallback.
+local function LoadAsset(Key)
+	if Key ~= "WolfBackground" then
+		return nil
+	end
+
+	if type(AssetCache[Key]) == "string" then
+		return AssetCache[Key]
+	end
+
+	local CustomAsset = type(getcustomasset) == "function" and getcustomasset
+		or (type(getsynasset) == "function" and getsynasset or nil)
+
+	if type(CustomAsset) ~= "function" then
+		return nil
+	end
+
+	local CacheFile = "nexa_wolf_background_r1.png"
+
+	local function UseCache()
+		if type(isfile) == "function" then
+			local ExistsOk, Exists = pcall(isfile, CacheFile)
+
+			if not ExistsOk or not Exists then
+				return nil
+			end
+
+			if type(readfile) == "function" then
+				local ReadOk, Bytes = pcall(readfile, CacheFile)
+
+				if not ReadOk or not IsPng(Bytes) then
+					return nil
+				end
+			end
+		end
+
+		local AssetOk, AssetUri = pcall(CustomAsset, CacheFile)
+		return AssetOk and type(AssetUri) == "string" and AssetUri or nil
+	end
+
+	local CachedAsset = UseCache()
+
+	if CachedAsset then
+		AssetCache[Key] = CachedAsset
+		return CachedAsset
+	end
+
+	if type(writefile) ~= "function" then
+		return nil
+	end
+
+	local Downloaded, Bytes = pcall(function()
+		return game:HttpGet(BASE_URL .. "UI/Images/backgound-wolf.png")
+	end)
+
+	if not Downloaded or not IsPng(Bytes) then
+		return nil
+	end
+
+	local Written = pcall(writefile, CacheFile, Bytes)
+
+	if not Written then
+		return nil
+	end
+
+	local AssetUri = UseCache()
+
+	if AssetUri then
+		AssetCache[Key] = AssetUri
+	end
+
+	return AssetUri
+end
+
 local Previous = Environment.__NEXA_WOLF_RUNTIME
 
 if type(Previous) == "table" and type(Previous.Destroy) == "function" then
@@ -67,4 +155,4 @@ if type(Previous) == "table" and type(Previous.Destroy) == "function" then
 end
 
 local App = Import("App")
-Environment.__NEXA_WOLF_RUNTIME = App.start(Import)
+Environment.__NEXA_WOLF_RUNTIME = App.start(Import, LoadAsset)

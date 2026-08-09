@@ -24,7 +24,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 
 	local function AddCardChrome(Card)
 		Corner(Card, 20)
-		Stroke(Card, Theme.Stroke, 1, 0.8)
+		Stroke(Card, Theme.Stroke, 1, 0.52)
 		Gradient(Card, Theme.Surface, Theme.Surface2, 138, Theme.Glass)
 
 		local Highlight = Create("Frame", {
@@ -75,6 +75,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 	local function CreateCard(Parent, Size, Position)
 		local Properties = {
 			BackgroundColor3 = Theme.Surface,
+			BackgroundTransparency = 0.08,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
 			Active = true,
@@ -125,97 +126,6 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 		return Section
 	end
 
-	local function CreateHero(Page, Kicker, Title, Description, Badge)
-		local Hero = CreateCard(Page, UDim2.new(1, -10, 0, 152))
-		Hero.Name = "WolfHero"
-
-		local Aura = Create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -26, 0, 20),
-			Size = UDim2.fromOffset(154, 154),
-			BackgroundColor3 = Theme.Purple,
-			BackgroundTransparency = 0.6,
-			BorderSizePixel = 0,
-			Parent = Hero,
-		})
-		Corner(Aura, 999)
-		Gradient(Aura, Theme.Peach, Theme.Lavender, 45, Theme.Purple)
-
-		local Orbit = Create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -78, 0.5, 0),
-			Size = UDim2.fromOffset(104, 104),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			Parent = Hero,
-		})
-		Corner(Orbit, 999)
-		Stroke(Orbit, Theme.Stroke, 1, 0.58)
-
-		local WolfGlyph = CreateText(Hero, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -78, 0.5, 0),
-			Size = UDim2.fromOffset(52, 52),
-			Text = "◢",
-			TextColor3 = Theme.Text,
-			TextSize = 40,
-			Font = Enum.Font.GothamBlack,
-		})
-
-		CreateText(Hero, {
-			Position = UDim2.fromOffset(18, 18),
-			Size = UDim2.new(1, -180, 0, 14),
-			Text = Kicker,
-			TextColor3 = Theme.Peach,
-			TextSize = 8,
-			Font = Enum.Font.GothamBold,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		})
-
-		CreateText(Hero, {
-			Position = UDim2.fromOffset(18, 35),
-			Size = UDim2.new(1, -180, 0, 30),
-			Text = Title,
-			TextColor3 = Theme.Text,
-			TextSize = 22,
-			Font = Enum.Font.GothamBold,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		})
-
-		CreateText(Hero, {
-			Position = UDim2.fromOffset(18, 69),
-			Size = UDim2.new(1, -195, 0, 34),
-			Text = Description,
-			TextColor3 = Theme.SubText,
-			TextSize = 10,
-			Font = Enum.Font.GothamMedium,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top,
-		})
-
-		local BadgeFrame = Create("Frame", {
-			Position = UDim2.fromOffset(18, 116),
-			Size = UDim2.fromOffset(132, 20),
-			BackgroundColor3 = Theme.InkDeep,
-			BackgroundTransparency = 0.2,
-			BorderSizePixel = 0,
-			Parent = Hero,
-		})
-		Corner(BadgeFrame, 9)
-		Stroke(BadgeFrame, Theme.Stroke, 1, 0.84)
-
-		CreateText(BadgeFrame, {
-			Size = UDim2.fromScale(1, 1),
-			Text = Badge,
-			TextColor3 = Theme.PurpleLight,
-			TextSize = 8,
-			Font = Enum.Font.GothamBold,
-		})
-
-		return Hero
-	end
-
 	local function AddSwitch(Parent, SettingName, Position, AnchorPoint)
 		local Toggle = Create("TextButton", {
 			AnchorPoint = AnchorPoint or Vector2.new(1, 0.5),
@@ -225,6 +135,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
+			Active = true,
 			Parent = Parent,
 		})
 		Corner(Toggle, 99)
@@ -248,7 +159,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = Settings[SettingName] and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 15, 0.5, 0),
 			Size = UDim2.fromOffset(24, 24),
-			BackgroundColor3 = Theme.Text,
+			BackgroundColor3 = Theme.Canvas,
 			BorderSizePixel = 0,
 			Parent = Toggle,
 		})
@@ -425,6 +336,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
+			Active = true,
 			Parent = Card,
 		})
 		Corner(Bar, 99)
@@ -454,7 +366,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			Size = UDim2.fromOffset(16, 16),
-			BackgroundColor3 = Theme.Text,
+			BackgroundColor3 = Theme.Canvas,
 			BorderSizePixel = 0,
 			Parent = Bar,
 		})
@@ -592,7 +504,6 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 	end
 
 	return {
-		CreateHero = CreateHero,
 		CreateSection = CreateSection,
 		CreateToggle = CreateToggle,
 		CreateToggleGrid = CreateToggleGrid,
