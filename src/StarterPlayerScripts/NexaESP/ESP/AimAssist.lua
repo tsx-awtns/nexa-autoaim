@@ -3,8 +3,8 @@
 
 	This client module deliberately only selects a target and rotates the local
 	camera.  It never fires remotes, edits weapon state, or bypasses server-side
-	damage validation.  Auto shoot is limited to Tool:Activate(), so an equipped
-	tool still owns its normal activation and the server remains authoritative.
+	damage validation.  Auto shoot uses the equipped Tool lifecycle or an
+	explicit own-game weapon adapter, so the server remains authoritative.
 
 	For games with an ally system beyond Roblox Teams, pass Options.IsAlly:
 		function(LocalPlayer, OtherPlayer, OtherCharacter) return boolean end
@@ -14,15 +14,14 @@
 
 local AimAssist = {}
 
-local ACQUISITION_INTERVAL = 1 / 30
-local LOCK_RADIUS_PADDING = 1.16
-local LOCK_SWITCH_RATIO = 0.78
-local LOCK_MIN_HOLD_SECONDS = 0.16
+local ACQUISITION_INTERVAL = 1 / 45
+local LOCK_RADIUS_PADDING = 1.08
+local LOCK_SWITCH_PIXELS = 12
+local LOCK_MIN_HOLD_SECONDS = 0.08
 local AUTO_SHOOT_INTERVAL = 0.13
 local AIM_ZOOM_FOV = 50
-local MANUAL_MOUSE_DEADZONE = 0.25
-local MANUAL_INPUT_DEADZONE = 0.01
-local DEFAULT_MANUAL_RELEASE_SECONDS = 0.36
+local MANUAL_MOUSE_DEADZONE = 2
+local DEFAULT_MANUAL_RELEASE_SECONDS = 0.18
 local NextRenderBindingId = 0
 
 local function numberSetting(Settings, Name, Default, Minimum, Maximum)
@@ -68,6 +67,41 @@ local function getAttributeNumber(Instance, Name)
 	return nil
 end
 
+local function getAttributeValue(Instance, Name)
+	if not Instance or type(Name) ~= "string" then
+		return nil
+	end
+
+	local Success, Value = pcall(function()
+		return Instance:GetAttribute(Name)
+	end)
+
+	if Success then
+		return Value
+	end
+
+	return nil
+end
+
+local function normalizeFireMode(Value)
+	if type(Value) ~= "string" then
+		return nil
+	end
+
+	local Normalized = string.lower(Value):gsub("[%s_%-]", "")
+	if Normalized == "hold" or Normalized == "automatic" or Normalized == "auto" or Normalized == "continuous" then
+		return "Hold"
+	end
+	if Normalized == "tap" or Normalized == "semi" or Normalized == "semiauto" or Normalized == "single" or Normalized == "sniper" then
+		return "Tap"
+	end
+	if Normalized == "adaptive" or Normalized == "default" or Normalized == "autodetect" then
+		return "Adaptive"
+	end
+
+	return nil
+end
+
 function AimAssist.start(Context, Settings, Options)
 	assert(type(Context) == "table", "AimAssist.start requires a runtime context.")
 	assert(type(Settings) == "table", "AimAssist.start requires a settings table.")
@@ -80,11 +114,16 @@ function AimAssist.start(Context, Settings, Options)
 	local LocalPlayer = Context.LocalPlayer
 	local IsAllyCallback = type(Options.IsAlly) == "function" and Options.IsAlly or nil
 	local OnTargetChanged = type(Options.OnTargetChanged) == "function" and Options.OnTargetChanged or nil
-	-- Own-game extension points.  TryFire must return truthy only when it
-	-- accepted the intent.  CanUsePenetration only allows an already-equipped
-	-- Tool to be activated; it never performs a remote call or bypasses server
-	-- hit/line-of-sight validation.
+	-- Own-game extension points. TryFire receives an intent with Action set to
+	-- "Begin" or "Pulse" and must return truthy only when it accepted that
+	-- action. StopFire, when supplied, receives the matching "End" intent.
+	-- CanUsePenetration only allows an already-equipped Tool to be activated;
+	-- it never performs a remote call or bypasses server hit/line-of-sight
+	-- validation.
 	local TryFire = type(Options.TryFire) == "function" and Options.TryFire or nil
+	local StopFire = type(Options.StopFire) == "function" and Options.StopFire or nil
+	local GetFireMode = type(Options.GetFireMode) == "function" and Options.GetFireMode or nil
+	local TryFireLifecycle = Options.TryFireLifecycle == true
 	local CanUsePenetration = type(Options.CanUsePenetration) == "function" and Options.CanUsePenetration or nil
 	local HudRoot = Options.HudRoot
 	local Alive = true
@@ -98,6 +137,13 @@ function AimAssist.start(Context, Settings, Options)
 	local LockedAt = 0
 	local ManualReleaseUntil = 0
 	local LastShotAt = 0
+	local FireTool = nil
+	local FireTargetPlayer = nil
+	local FireMode = nil
+	local FireUsesAdapter = false
+	local FireAdapterHandlesEnd = false
+	local FireIsHeld = false
+	local LastFireIntent = nil
 	local ZoomCamera = nil
 	local OriginalFieldOfView = nil
 	local AimJitter = Vector2.new(0, 0)
@@ -217,6 +263,27 @@ function AimAssist.start(Context, Settings, Options)
 		local ScreenCenter = Viewport * 0.5
 		local ScreenPosition = Vector2.new(Point.X, Point.Y)
 		local ScreenDistance = (ScreenPosition - ScreenCenter).Magnitude
+		local ViewportMinimum = math.min(Viewport.X, Viewport.Y)
+
+		-- Filter by the active screen-space cone before issuing a world raycast.
+		-- This keeps acquisition responsive in games with many players.
+		if not OnScreen then
+			return nil
+		end
+		local IsCurrentLock = Player == LockedPlayer
+		local Radius
+		if Settings.AimMode == "Snap" then
+			Radius = numberSetting(Settings, "AimSnapRadius", math.clamp(ViewportMinimum * 0.28, 130, 240), 100, 2500)
+		else
+			Radius = numberSetting(Settings, "AimRadius", 180, 25, 700)
+		end
+		if IsCurrentLock then
+			Radius *= LOCK_RADIUS_PADDING
+		end
+		if ScreenDistance > Radius then
+			return nil
+		end
+
 		local HasLineOfSight = hasLineOfSight(Camera, LocalCharacter, Character, Part)
 		-- "Through walls" only keeps this client-side candidate eligible.  It
 		-- never changes the weapon, damage or server hit validation contract.
@@ -231,7 +298,7 @@ function AimAssist.start(Context, Settings, Options)
 			Distance = Distance,
 			ScreenDistance = ScreenDistance,
 			OnScreen = OnScreen,
-			ViewportMinimum = math.min(Viewport.X, Viewport.Y),
+			ViewportMinimum = ViewportMinimum,
 			HasLineOfSight = HasLineOfSight,
 			RequiresPenetration = not HasLineOfSight,
 		}
@@ -249,7 +316,7 @@ function AimAssist.start(Context, Settings, Options)
 		if getAimMode() == "Snap" then
 			-- Snap remains immediate, but never grabs an arbitrary target from the
 			-- forward hemisphere.  It is bounded to a generous on-screen cone.
-			local DefaultRadius = math.max(120, (Candidate.ViewportMinimum or 720) * 0.48)
+		local DefaultRadius = math.clamp((Candidate.ViewportMinimum or 720) * 0.28, 130, 240)
 			local SnapRadius = numberSetting(Settings, "AimSnapRadius", DefaultRadius, 100, 2500)
 			if IsCurrentLock then
 				SnapRadius *= LOCK_RADIUS_PADDING
@@ -269,11 +336,17 @@ function AimAssist.start(Context, Settings, Options)
 		return Candidate.ScreenDistance <= Radius
 	end
 
+	local stopAutoFire
+
 	local function setLockedTarget(Candidate)
 		local NextPlayer = Candidate and Candidate.Player or nil
 		if LockedPlayer == NextPlayer then
 			LockedTarget = Candidate
 			return
+		end
+
+		if stopAutoFire then
+			stopAutoFire("target-changed")
 		end
 
 		LockedTarget = Candidate
@@ -293,8 +366,9 @@ function AimAssist.start(Context, Settings, Options)
 			return math.huge
 		end
 
-		-- Keep reticle proximity dominant, with a small distance tie-breaker.
-		return Candidate.ScreenDistance + math.min(Candidate.Distance, 5000) * 0.015
+		-- Reticle proximity is the decision. World distance is only a tiny
+		-- tie-breaker, so a closer player cannot steal a well-centered lock.
+		return Candidate.ScreenDistance * 100 + math.min(Candidate.Distance, 5000) * 0.01
 	end
 
 	local function chooseTarget(Camera, LocalCharacter, LocalRoot)
@@ -316,8 +390,8 @@ function AimAssist.start(Context, Settings, Options)
 			-- hysteresis stops target hopping while players cross the reticle.
 			if not Best
 				or os.clock() - LockedAt < LOCK_MIN_HOLD_SECONDS
-				or Current.HasLineOfSight and not Best.HasLineOfSight
-				or candidateScore(Best) >= candidateScore(Current) * LOCK_SWITCH_RATIO then
+			or Current.HasLineOfSight and not Best.HasLineOfSight
+			or Best.ScreenDistance + LOCK_SWITCH_PIXELS >= Current.ScreenDistance then
 				setLockedTarget(Current)
 				return Current
 			end
@@ -393,9 +467,9 @@ function AimAssist.start(Context, Settings, Options)
 			return AimPoint
 		end
 
-		local Speed = numberSetting(Settings, "AimSpeed", 12, 1, 30)
-		local Alpha = 1 - math.exp(-Speed * 0.75 * math.min(DeltaTime, 0.1))
-		Alpha = math.min(Alpha, 0.45)
+		local Speed = numberSetting(Settings, "AimSpeed", 16, 1, 40)
+		local Alpha = 1 - math.exp(-Speed * math.min(DeltaTime, 0.05))
+		Alpha = math.min(Alpha, 0.55)
 		Camera.CFrame = Camera.CFrame:Lerp(TargetCFrame, Alpha)
 		return AimPoint
 	end
@@ -418,8 +492,7 @@ function AimAssist.start(Context, Settings, Options)
 
 		local Center = Camera.ViewportSize * 0.5
 		local PixelDistance = (Vector2.new(Point.X, Point.Y) - Center).Magnitude
-		local Radius = numberSetting(Settings, "AimRadius", 180, 25, 700)
-		local Tolerance = getAimMode() == "Snap" and 40 or math.clamp(Radius * 0.16, 12, 42)
+		local Tolerance = numberSetting(Settings, "AimFireTolerance", 14, 4, 64)
 		return PixelDistance <= Tolerance
 	end
 
@@ -432,29 +505,8 @@ function AimAssist.start(Context, Settings, Options)
 		return math.clamp(Configured or AUTO_SHOOT_INTERVAL, 0.05, 1)
 	end
 
-	local function tryAutoShoot(Candidate, Camera, AimPoint)
-		if not Candidate or not boolSetting(Settings, "AimAutoShoot") or not isAimAligned(Camera, AimPoint) then
-			return
-		end
-
-		local Tool = getEquippedTool()
-		if not Tool then
-			return
-		end
-
-		local EnabledOk, IsEnabled = pcall(function()
-			return Tool.Enabled
-		end)
-		if EnabledOk and IsEnabled == false then
-			return
-		end
-
-		local Now = os.clock()
-		if Now - LastShotAt < getAutoShootInterval(Tool) then
-			return
-		end
-
-		local Intent = {
+	local function makeFireIntent(Candidate, Camera, AimPoint, Tool)
+		return {
 			LocalPlayer = LocalPlayer,
 			Tool = Tool,
 			TargetPlayer = Candidate.Player,
@@ -464,42 +516,196 @@ function AimAssist.start(Context, Settings, Options)
 			Camera = Camera,
 			HasLineOfSight = Candidate.HasLineOfSight,
 			RequiresPenetration = Candidate.RequiresPenetration,
+			RequestedPenetration = Candidate.RequiresPenetration,
 		}
+	end
 
-		-- A blocked target may remain selected when AimThroughWalls is enabled,
-		-- but firing is denied by default.  An own-game callback can explicitly
-		-- allow an equipped Tool to use its server-validated penetration rules.
-		if Candidate.RequiresPenetration then
-			local Allowed = false
-			if CanUsePenetration then
-				local Success, Result = pcall(CanUsePenetration, Intent)
-				Allowed = Success and Result == true
-			end
-			if not Allowed then
-				return
+	local function getFireStyle(Tool, Intent)
+		local Requested = normalizeFireMode(Settings.AimFireStyle)
+		if Requested and Requested ~= "Adaptive" then
+			return Requested
+		end
+
+		if GetFireMode then
+			local Success, Value = pcall(GetFireMode, Intent)
+			local Mode = Success and normalizeFireMode(Value) or nil
+			if Mode and Mode ~= "Adaptive" then
+				return Mode
 			end
 		end
 
-		if TryFire then
-			local Success, Accepted = pcall(TryFire, Intent)
-			if Success and Accepted then
-				LastShotAt = Now
-				return
-			end
+		local ToolMode = normalizeFireMode(getAttributeValue(Tool, "NexaFireMode"))
+		if ToolMode and ToolMode ~= "Adaptive" then
+			return ToolMode
 		end
 
-		-- Deliberately no VirtualInputManager, mouse_event, executor API, or
-		-- RemoteEvent invocation.  The equipped Tool owns the action contract.
-		local Activated = pcall(function()
-			Tool:Activate()
-		end)
-		if Activated then
+		if getAttributeValue(Tool, "NexaAutomatic") == true then
+			return "Hold"
+		end
+
+		-- Tapping is the conservative generic fallback.  Set the Tool attribute
+		-- NexaFireMode="Hold" or choose Hold M1 in the UI for automatic weapons.
+		return "Tap"
+	end
+
+	local function invokeTryFire(Intent, Action)
+		if not TryFire then
+			return false
+		end
+
+		Intent.Action = Action
+		local Success, Accepted = pcall(TryFire, Intent)
+		return Success and Accepted and true or false
+	end
+
+	stopAutoFire = function(Reason)
+		if not FireTool then
+			return
+		end
+
+		local Intent = LastFireIntent or {
+			LocalPlayer = LocalPlayer,
+			Tool = FireTool,
+			TargetPlayer = FireTargetPlayer,
+		}
+		Intent.Action = "End"
+		Intent.Reason = Reason or "stopped"
+		Intent.FireMode = FireMode
+
+		if FireUsesAdapter then
+			if StopFire then
+				pcall(StopFire, Intent)
+			elseif FireAdapterHandlesEnd then
+				pcall(TryFire, Intent)
+			end
+		elseif FireIsHeld then
+			pcall(function()
+				FireTool:Deactivate()
+			end)
+		end
+
+		FireTool = nil
+		FireTargetPlayer = nil
+		FireMode = nil
+		FireUsesAdapter = false
+		FireAdapterHandlesEnd = false
+		FireIsHeld = false
+		LastFireIntent = nil
+	end
+
+	local function beginHeldFire(Tool, Intent, Now)
+		if FireIsHeld and FireTool == Tool and FireTargetPlayer == Intent.TargetPlayer and FireMode == "Hold" then
+			return
+		end
+
+		stopAutoFire("restart")
+		Intent.FireMode = "Hold"
+		local AcceptedByAdapter = invokeTryFire(Intent, "Begin")
+		local Accepted = AcceptedByAdapter
+
+		if not Accepted then
+			-- No executor input or RemoteEvent call: Roblox's Tool lifecycle is
+			-- the safe fallback for games using standard automatic Tools.
+			Accepted = pcall(function()
+				Tool:Activate()
+			end)
+		end
+
+		if Accepted then
+			FireTool = Tool
+			FireTargetPlayer = Intent.TargetPlayer
+			FireMode = "Hold"
+			FireUsesAdapter = AcceptedByAdapter
+			FireAdapterHandlesEnd = FireUsesAdapter and (StopFire ~= nil or TryFireLifecycle)
+			FireIsHeld = true
+			LastFireIntent = Intent
 			LastShotAt = Now
 		end
 	end
 
+	local function fireTap(Tool, Intent, Now)
+		if Now - LastShotAt < getAutoShootInterval(Tool) then
+			return
+		end
+
+		Intent.FireMode = "Tap"
+		local Accepted = invokeTryFire(Intent, "Pulse")
+		if not Accepted then
+			Accepted = pcall(function()
+				Tool:Activate()
+			end)
+			if Accepted then
+				-- Semi-auto Tools observe an actual press/release pair.  The deferred
+				-- release keeps the activation valid for the current frame.
+				task.defer(function()
+					if Tool.Parent and not FireIsHeld then
+						pcall(function()
+							Tool:Deactivate()
+						end)
+					end
+				end)
+			end
+		end
+
+		if Accepted then
+			LastShotAt = Now
+		end
+	end
+
+	local function tryAutoShoot(Candidate, Camera, AimPoint)
+		if not Candidate or not boolSetting(Settings, "AimAutoShoot") or not isAimAligned(Camera, AimPoint) then
+			stopAutoFire("not-aligned")
+			return
+		end
+
+		local Tool = getEquippedTool()
+		if not Tool then
+			stopAutoFire("no-tool")
+			return
+		end
+
+		local EnabledOk, IsEnabled = pcall(function()
+			return Tool.Enabled
+		end)
+		if EnabledOk and IsEnabled == false then
+			stopAutoFire("tool-disabled")
+			return
+		end
+
+		local Intent = makeFireIntent(Candidate, Camera, AimPoint, Tool)
+		if Candidate.RequiresPenetration then
+			-- The game may mark an equipped weapon as penetration-capable.  This
+			-- only enables the local request; its server must still decide material,
+			-- thickness, damage and line-of-sight rules for every shot.
+			local Allowed = getAttributeValue(Tool, "NexaCanPenetrate") == true
+			if CanUsePenetration then
+				local Success, Result = pcall(CanUsePenetration, Intent)
+				Allowed = Allowed or Success and Result == true
+			end
+			if not Allowed then
+				stopAutoFire("penetration-denied")
+				return
+			end
+		end
+
+		local Now = os.clock()
+		if getFireStyle(Tool, Intent) == "Hold" then
+			beginHeldFire(Tool, Intent, Now)
+			return
+		end
+
+		if FireIsHeld then
+			stopAutoFire("tap-mode")
+		end
+		fireTap(Tool, Intent, Now)
+	end
+
 	local function clearTarget()
-		setLockedTarget(nil)
+		if LockedPlayer then
+			setLockedTarget(nil)
+		else
+			stopAutoFire("lock-cleared")
+		end
 	end
 
 	local function getManualReleaseSeconds()
@@ -513,25 +719,35 @@ function AimAssist.start(Context, Settings, Options)
 	end
 
 	local function isManualCameraInput(Input, GameProcessed)
-		if GameProcessed or not Input then
+		if not Input then
 			return false
+		end
+		-- CameraModule may mark look input as processed.  Only ignore input that
+		-- belongs to an actual focused text field, not normal player camera input.
+		if GameProcessed and UserInputService and type(UserInputService.GetFocusedTextBox) == "function" then
+			local FocusedOk, FocusedTextBox = pcall(function()
+				return UserInputService:GetFocusedTextBox()
+			end)
+			if FocusedOk and FocusedTextBox then
+				return false
+			end
 		end
 
 		local InputType = Input.UserInputType
 		local Delta = vectorMagnitude(Input.Delta)
 		if InputType == Enum.UserInputType.MouseMovement then
-			return Delta > MANUAL_INPUT_DEADZONE
+			return Delta >= MANUAL_MOUSE_DEADZONE
 		end
 
 		if InputType == Enum.UserInputType.Touch then
-			return Delta > MANUAL_INPUT_DEADZONE
+			return Delta >= 3
 		end
 
 		if InputType == Enum.UserInputType.Gamepad1
 			or InputType == Enum.UserInputType.Gamepad2
 			or InputType == Enum.UserInputType.Gamepad3
 			or InputType == Enum.UserInputType.Gamepad4 then
-			return Input.KeyCode == Enum.KeyCode.Thumbstick2 and Delta > MANUAL_INPUT_DEADZONE
+			return Input.KeyCode == Enum.KeyCode.Thumbstick2 and vectorMagnitude(Input.Position) >= 0.18
 		end
 
 		return false

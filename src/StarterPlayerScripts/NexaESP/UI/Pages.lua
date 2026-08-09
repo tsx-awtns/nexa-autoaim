@@ -395,6 +395,24 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 		T("autoAim.showRadiusHint", "Draw the active Radius lock area around the reticle."),
 		"AimShowRadius"
 	)
+	Controls.CreateSelect(
+		AutoAimPage,
+		T("autoAim.fireStyle", "Fire style"),
+		T("autoAim.fireStyleHint", "Adaptive uses the equipped Tool's attributes or your weapon controller. Hold keeps automatic M1 held; Tap repeats clicks for semi-auto or sniper weapons."),
+		Settings.AimFireStyle or "Adaptive",
+		{
+			{ Value = "Adaptive", Label = T("autoAim.adaptive", "Adaptive") },
+			{ Value = "Hold", Label = T("autoAim.hold", "Hold M1") },
+			{ Value = "Tap", Label = T("autoAim.tap", "Repeat tap") },
+		},
+		function(Value)
+			if Value == "Hold" or Value == "Tap" then
+				Settings.AimFireStyle = Value
+			else
+				Settings.AimFireStyle = "Adaptive"
+			end
+		end
+	)
 	Controls.CreateToggleGrid(AutoAimPage, {
 		{
 			Title = T("autoAim.autoShoot", "Auto shoot"),
@@ -443,7 +461,7 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 			Description = T("autoAim.speedHint", "How quickly Radius lock turns the camera."),
 			Setting = "AimSpeed",
 			Min = 1,
-			Max = 30,
+			Max = 40,
 			Decimals = 0,
 			Suffix = "x",
 		},
