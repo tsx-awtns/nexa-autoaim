@@ -2,7 +2,7 @@ local Settings = {}
 
 function Settings.new()
 	return {
-		Enabled = true,
+		Enabled = false,
 	
 		ShowEnemies = true,
 		ShowAllies = false,
@@ -15,9 +15,7 @@ function Settings.new()
 		UseTeamColors = false,
 		Pulse = true,
 	
-		MaxDis
-		
-		tance = 1500,
+		MaxDistance = 1500,
 	
 		FillTransparency = 0.72,
 		OutlineTransparency = 0,

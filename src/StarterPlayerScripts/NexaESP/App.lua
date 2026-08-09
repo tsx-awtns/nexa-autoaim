@@ -1,23 +1,20 @@
-local Config = script:WaitForChild("Config")
-local Core = script:WaitForChild("Core")
-local ESP = script:WaitForChild("ESP")
-local UI = script:WaitForChild("UI")
-
-local Settings = require(Config:WaitForChild("Settings"))
-local Theme = require(Config:WaitForChild("Theme"))
-local Runtime = require(Core:WaitForChild("Runtime"))
-local ESPController = require(ESP:WaitForChild("Controller"))
-local Controls = require(UI:WaitForChild("Controls"))
-local Navigator = require(UI:WaitForChild("Navigation"))
-local Pages = require(UI:WaitForChild("Pages"))
-local Primitives = require(UI:WaitForChild("Primitives"))
-local Shell = require(UI:WaitForChild("Shell"))
-local StatusPulse = require(UI:WaitForChild("StatusPulse"))
-local WindowController = require(UI:WaitForChild("WindowController"))
-
 local App = {}
 
-function App.start()
+function App.start(Import)
+	assert(type(Import) == "function", "App.start requires a module loader.")
+
+	local Settings = Import("Config/Settings")
+	local Theme = Import("Config/Theme")
+	local Runtime = Import("Core/Runtime")
+	local ESPController = Import("ESP/Controller")
+	local Controls = Import("UI/Controls")
+	local Navigator = Import("UI/Navigation")
+	local Pages = Import("UI/Pages")
+	local Primitives = Import("UI/Primitives")
+	local Shell = Import("UI/Shell")
+	local StatusPulse = Import("UI/StatusPulse")
+	local WindowController = Import("UI/WindowController")
+
 	local Context = Runtime.new()
 
 	local OldGui = Context.PlayerGui:FindFirstChild("NexaESPLab")
