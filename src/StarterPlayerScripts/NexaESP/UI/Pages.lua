@@ -5,133 +5,142 @@ function Pages.build(PageRefs, Controls)
 	local TargetsPage = PageRefs.Targets
 	local VisualsPage = PageRefs.Visuals
 	local RangePage = PageRefs.Range
-	local CreateSection = Controls.CreateSection
-	local CreateToggle = Controls.CreateToggle
-	local CreateSlider = Controls.CreateSlider
 
-	CreateSection(
+	Controls.CreateHero(
 		OverviewPage,
-		"General",
-		"Main ESP controls"
+		"NEXA WOLF // SENTINEL ONLINE",
+		"Sentinel Core",
+		"Your visual command layer is unified, responsive and ready to track the field.",
+		"WOLF ENGINE"
 	)
-	
-	CreateToggle(
+
+	Controls.CreateSection(
 		OverviewPage,
-		"ESP Enabled",
-		"Enable or disable every ESP element",
+		"Core controls",
+		"Define the information your wolf vision surfaces first."
+	)
+
+	Controls.CreateToggle(
+		OverviewPage,
+		"ESP Engine",
+		"Arm or disarm the complete visual system in one action.",
 		"Enabled"
 	)
-	
-	CreateToggle(
-		OverviewPage,
-		"Player Names",
-		"Display player names above characters",
-		"ShowNames"
-	)
-	
-	CreateToggle(
-		OverviewPage,
-		"Distance",
-		"Display distance from your character",
-		"ShowDistance"
-	)
-	
-	CreateToggle(
-		OverviewPage,
-		"Health",
-		"Display current and maximum health",
-		"ShowHealth"
-	)
-	
-	--==================================================
-	-- TARGET PAGE
-	--==================================================
-	
-	CreateSection(
+
+	Controls.CreateToggleGrid(OverviewPage, {
+		{
+			Title = "Identity",
+			Description = "Show display and account names above targets.",
+			Setting = "ShowNames",
+		},
+		{
+			Title = "Distance",
+			Description = "Keep live spatial distance in your field of view.",
+			Setting = "ShowDistance",
+		},
+		{
+			Title = "Vitality",
+			Description = "Expose current and maximum target health.",
+			Setting = "ShowHealth",
+		},
+	})
+
+	Controls.CreateHero(
 		TargetsPage,
-		"Player Filters",
-		"Control who appears on ESP"
+		"WOLF PROTOCOL // FILTER MATRIX",
+		"Target Protocol",
+		"Every target rule lives in one focused layer—no detached menus, no hidden states.",
+		"FILTER MATRIX"
 	)
-	
-	CreateToggle(
+
+	Controls.CreateSection(
 		TargetsPage,
-		"Enemies",
-		"Show players that are not on your team",
-		"ShowEnemies"
+		"Visibility rules",
+		"Tell the sentinel exactly which players deserve focus."
 	)
-	
-	CreateToggle(
-		TargetsPage,
-		"Allies",
-		"Show players on your current team",
-		"ShowAllies"
-	)
-	
-	CreateToggle(
-		TargetsPage,
-		"Team Colors",
-		"Use each player's Roblox team color",
-		"UseTeamColors"
-	)
-	
-	--==================================================
-	-- VISUAL PAGE
-	--==================================================
-	
-	CreateSection(
+
+	Controls.CreateToggleGrid(TargetsPage, {
+		{
+			Title = "Enemies",
+			Description = "Surface players outside of your current team.",
+			Setting = "ShowEnemies",
+		},
+		{
+			Title = "Allies",
+			Description = "Include teammates in the wolf vision field.",
+			Setting = "ShowAllies",
+		},
+		{
+			Title = "Team aura",
+			Description = "Use the native Roblox team color for each marker.",
+			Setting = "UseTeamColors",
+		},
+	})
+
+	Controls.CreateHero(
 		VisualsPage,
-		"Highlights",
-		"Control the ESP appearance"
+		"WOLF PROTOCOL // ATMOSPHERE",
+		"Visual Atmosphere",
+		"Shape the perceived depth of your highlights without losing clarity.",
+		"VISUAL LAYER"
 	)
-	
-	CreateToggle(
+
+	Controls.CreateSection(
 		VisualsPage,
-		"Through Walls",
-		"Keep highlights visible behind geometry",
-		"ThroughWalls"
+		"Depth and motion",
+		"Refine the way every signal settles into the world."
 	)
-	
-	CreateToggle(
-		VisualsPage,
-		"Pulse Animation",
-		"Animate highlight transparency smoothly",
-		"Pulse"
-	)
-	
-	CreateSlider(
-		VisualsPage,
-		"Fill Transparency",
-		"Transparency inside the highlighted character",
-		"FillTransparency",
-		0,
-		1,
-		2
-	)
-	
-	CreateSlider(
-		VisualsPage,
-		"Outline Transparency",
-		"Transparency of the ESP outline",
-		"OutlineTransparency",
-		0,
-		1,
-		2
-	)
-	
-	--==================================================
-	-- RANGE PAGE
-	--==================================================
-	
-	CreateSection(
+
+	Controls.CreateToggleGrid(VisualsPage, {
+		{
+			Title = "X-ray depth",
+			Description = "Keep highlights readable through level geometry.",
+			Setting = "ThroughWalls",
+		},
+		{
+			Title = "Pulse field",
+			Description = "Give active highlights a subtle living rhythm.",
+			Setting = "Pulse",
+		},
+	})
+
+	Controls.CreateSliderGrid(VisualsPage, {
+		{
+			Title = "Fill opacity",
+			Description = "Control the inner highlight density.",
+			Setting = "FillTransparency",
+			Min = 0,
+			Max = 1,
+			Decimals = 2,
+		},
+		{
+			Title = "Edge opacity",
+			Description = "Control the marker outline density.",
+			Setting = "OutlineTransparency",
+			Min = 0,
+			Max = 1,
+			Decimals = 2,
+		},
+	})
+
+	Controls.CreateHero(
 		RangePage,
-		"Rendering",
-		"Performance and render limits"
+		"WOLF PROTOCOL // PERCEPTION",
+		"Perception Range",
+		"Give the system a clear horizon and keep performance intentional.",
+		"RANGE VECTOR"
 	)
-	
-	CreateSlider(
+
+	Controls.CreateSection(
 		RangePage,
-		"Max Distance",
-		"Maximum distance at which ESP is rendered",
+		"Render horizon",
+		"Set how far the sentinel looks before it chooses to stay silent."
+	)
+
+	Controls.CreateSlider(
+		RangePage,
+		"Maximum distance",
+		"Targets beyond this distance stay outside the visual field.",
 		"MaxDistance",
 		50,
 		5000,

@@ -1,6 +1,5 @@
 local BASE_URL = "https://raw.githubusercontent.com/tsx-awtns/nexa-autoaim/main/src/StarterPlayerScripts/NexaESP/"
 
-
 if type(loadstring) ~= "function" then
 	error("This loader requires loadstring.", 0)
 end
@@ -58,6 +57,14 @@ local function Import(ModulePath)
 	return ModuleOrError
 end
 
-local App = Import("App")
+local Environment = type(getgenv) == "function" and getgenv() or _G
+local Previous = Environment.__NEXA_WOLF_RUNTIME
 
-App.start(Import)
+if type(Previous) == "table" and type(Previous.Destroy) == "function" then
+	pcall(function()
+		Previous:Destroy()
+	end)
+end
+
+local App = Import("App")
+Environment.__NEXA_WOLF_RUNTIME = App.start(Import)
