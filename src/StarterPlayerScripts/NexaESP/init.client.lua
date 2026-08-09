@@ -1,5 +1,6 @@
 local BASE_URL = "https://raw.githubusercontent.com/tsx-awtns/nexa-autoaim/main/src/StarterPlayerScripts/NexaESP/"
 
+
 if type(loadstring) ~= "function" then
 	error("This loader requires loadstring.", 0)
 end
