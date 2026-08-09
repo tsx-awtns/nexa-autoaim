@@ -59,8 +59,6 @@ local function Import(ModulePath)
 end
 
 local PNG_SIGNATURE = "\137PNG\r\n\26\n"
-local GIF87A_SIGNATURE = "GIF87a"
-local GIF89A_SIGNATURE = "GIF89a"
 local AssetCache = Environment.__NEXA_WOLF_ASSET_CACHE
 
 if type(AssetCache) ~= "table" then
@@ -71,11 +69,6 @@ end
 local function IsValidAssetBytes(Definition, Bytes)
 	if type(Bytes) ~= "string" then
 		return false
-	end
-
-	if Definition.Format == "gif" then
-		local Header = Bytes:sub(1, #GIF87A_SIGNATURE)
-		return Header == GIF87A_SIGNATURE or Header == GIF89A_SIGNATURE
 	end
 
 	if Definition.Format == "png" then
@@ -99,25 +92,15 @@ local AssetDefinitions = {
 		CacheFile = "nexa_wolf_bar_icon_r1.png",
 		Format = "png",
 	},
-	LoadingScreenWolf = {
-		-- The CDN link is the preferred source for the loading artwork.  It is
-		-- intentionally paired with the repository copy below: Discord attachment
-		-- links can expire, while the shipped GIF remains a reliable fallback.
-		RemoteUrl = "https://cdn.discordapp.com/attachments/1279720190590062606/1536030697045622905/GIF_20260809_171708_621.gif?ex=6a79eb90&is=6a789a10&hm=ba514ef777f026eaf399ad3aa52b89ada9ed6d4d8ba978cabb98e46275183f9d",
-		RemotePath = "UI/Images/Gifs/LoadingScreen-wolf.gif",
-		CacheFile = "nexa_wolf_loading_r3.gif",
-		Format = "gif",
+	LoadingScreenWolfAtlas = {
+		-- Roblox ImageLabels do not reliably decode animated GIF files.  This
+		-- sprite atlas contains 31 frames (320x170, 6 columns) from the supplied
+		-- animation and is advanced by the UI itself.
+		RemotePath = "UI/Images/Gifs/LoadingScreen-wolf-atlas.png",
+		CacheFile = "nexa_wolf_loading_atlas_r1.png",
+		Format = "png",
 	},
 }
-
--- A new source must not be hidden by an executor-session cache from an earlier
--- run. Disk cache is also revisioned above, so the Discord source is attempted
--- once before the durable GitHub fallback is used.
-local LOADING_GIF_CACHE_VERSION = "discord-r3"
-if AssetCache.__NEXA_WOLF_LOADING_GIF_VERSION ~= LOADING_GIF_CACHE_VERSION then
-	AssetCache.LoadingScreenWolf = nil
-	AssetCache.__NEXA_WOLF_LOADING_GIF_VERSION = LOADING_GIF_CACHE_VERSION
-end
 
 local function LoadAsset(Key)
 	local Definition = AssetDefinitions[Key]

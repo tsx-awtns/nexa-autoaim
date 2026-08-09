@@ -56,30 +56,6 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	})
 	local MainScale = Scale(WindowStack, 0.93)
 
-	local ShadowFar = Create("Frame", {
-		Name = "DepthShadowFar",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 16),
-		Size = UDim2.fromOffset(792, 482),
-		BackgroundColor3 = Theme.Shadow,
-		BackgroundTransparency = 0.72,
-		BorderSizePixel = 0,
-		Parent = WindowStack,
-	})
-	Corner(ShadowFar, 30)
-
-	local ShadowNear = Create("Frame", {
-		Name = "DepthShadowNear",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 8),
-		Size = UDim2.fromOffset(786, 476),
-		BackgroundColor3 = Theme.Shadow,
-		BackgroundTransparency = 0.83,
-		BorderSizePixel = 0,
-		Parent = WindowStack,
-	})
-	Corner(ShadowNear, 29)
-
 	local Main = Create("CanvasGroup", {
 		Name = "NexaWolfDeck",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -777,8 +753,10 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	Corner(LoadingArtMask, 19)
 	Gradient(LoadingArtMask, Theme.Peach, Theme.Lavender, 120, Theme.Purple)
 
+	-- The background PNG is the dependable first frame.  The frame atlas stays on
+	-- a separate layer so an unavailable animation can never leave an empty box.
 	local LoadingArtwork = Create("ImageLabel", {
-		Name = "LoadingScreenWolf",
+		Name = "LoadingScreenWolfFallback",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Image = "",
@@ -789,6 +767,20 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		Parent = LoadingArtMask,
 	})
 
+	local LoadingAnimatedArtwork = Create("ImageLabel", {
+		Name = "LoadingScreenWolfAnimated",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = "",
+		ImageTransparency = 1,
+		ImageRectOffset = Vector2.new(0, 0),
+		ImageRectSize = Vector2.new(320, 170),
+		ScaleType = Enum.ScaleType.Crop,
+		Active = false,
+		ZIndex = 54,
+		Parent = LoadingArtMask,
+	})
+
 	local LoadingFrost = Create("Frame", {
 		Name = "SoftFrostVeil",
 		Size = UDim2.fromScale(1, 1),
@@ -796,7 +788,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		BackgroundTransparency = 0.38,
 		BorderSizePixel = 0,
 		Active = false,
-		ZIndex = 54,
+		ZIndex = 55,
 		Parent = LoadingArtMask,
 	})
 	Gradient(LoadingFrost, Theme.Canvas, Theme.Lavender, 118, Theme.Peach)
@@ -809,7 +801,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		BackgroundTransparency = 0.24,
 		BorderSizePixel = 0,
 		Active = false,
-		ZIndex = 55,
+		ZIndex = 56,
 		Parent = LoadingArtMask,
 	})
 	Corner(LoadingShine, 99)
@@ -984,11 +976,21 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	end
 
 	local LoadingFinished = false
+	local LoadingCompletionQueued = false
 	local LoadingAssetsStarted = false
 	local LoadingVisualAssetsReady = false
+	local LoadingFallbackVisible = false
+	local LoadingAnimatedVisible = false
 	local LoadingProgress = 0
 	local LoadingStartedAt = os.clock()
-	local LoadingArtworkAssigned = false
+	local LoadingFallbackRequest = 0
+	local LoadingAnimatedRequest = 0
+	local LoadingAnimationStarted = false
+	local LOADING_ATLAS_COLUMNS = 6
+	local LOADING_ATLAS_FRAME_COUNT = 31
+	local LOADING_ATLAS_FRAME_WIDTH = 320
+	local LOADING_ATLAS_FRAME_HEIGHT = 170
+	local LOADING_ATLAS_FRAME_TIME = 0.14
 
 	local function SetLoadingProgress(Progress, Phase, Detail)
 		if Destroyed then
@@ -1011,11 +1013,53 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		}, Enum.EasingStyle.Quint)
 	end
 
-	local function SetLoadingArtwork(AssetUri)
+	local function AwaitLoadedImage(ImageObject, RequestId, GetCurrentRequest, OnLoaded)
+		task.spawn(function()
+			-- IsLoaded can still describe the previous content during the assignment
+			-- frame.  Starting on the following frame avoids treating assignment as
+			-- successful rendering.
+			task.wait()
+			while not Destroyed and ImageObject.Parent and GetCurrentRequest() == RequestId do
+				local ReadOk, IsLoaded = pcall(function()
+					return ImageObject.IsLoaded
+				end)
+				if ReadOk and IsLoaded == true then
+					OnLoaded()
+					return
+				end
+
+				task.wait(0.05)
+			end
+		end)
+	end
+
+	local function MarkLoadingArtworkVisible(IsAnimated)
+		-- Prefer the actual frame animation.  A decoded background remains a safe
+		-- fallback, but receives a short grace period so a first-time atlas download
+		-- is not hidden just because the smaller PNG won the network race.
+		if IsAnimated then
+			LoadingAnimatedVisible = true
+			LoadingVisualAssetsReady = true
+			return
+		end
+
+		LoadingFallbackVisible = true
+		local GraceRemaining = math.max(0, 6 - (os.clock() - LoadingStartedAt))
+		task.delay(GraceRemaining, function()
+			if not Destroyed and LoadingFallbackVisible and not LoadingAnimatedVisible then
+				LoadingVisualAssetsReady = true
+			end
+		end)
+	end
+
+	local function SetLoadingFallbackArtwork(AssetUri)
 		if type(AssetUri) ~= "string" or AssetUri == "" or Destroyed then
 			return false
 		end
 
+		LoadingFallbackRequest = LoadingFallbackRequest + 1
+		local RequestId = LoadingFallbackRequest
+		LoadingArtwork.ImageTransparency = 1
 		local Assigned = pcall(function()
 			LoadingArtwork.Image = AssetUri
 		end)
@@ -1024,10 +1068,83 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 			return false
 		end
 
-		LoadingArtworkAssigned = true
-		Tween(LoadingArtwork, 0.22, {
-			ImageTransparency = 0.04,
-		})
+		AwaitLoadedImage(LoadingArtwork, RequestId, function()
+			return LoadingFallbackRequest
+		end, function()
+			if Destroyed or not LoadingArtwork.Parent or LoadingFallbackRequest ~= RequestId then
+				return
+			end
+
+			local Fade = Tween(LoadingArtwork, 0.22, {
+				ImageTransparency = 0.04,
+			})
+			Fade.Completed:Once(function()
+				if not Destroyed and LoadingArtwork.Parent and LoadingFallbackRequest == RequestId then
+					MarkLoadingArtworkVisible(false)
+				end
+			end)
+		end)
+
+		return true
+	end
+
+	local function StartLoadingAtlasAnimation(RequestId)
+		if LoadingAnimationStarted then
+			return
+		end
+
+		LoadingAnimationStarted = true
+		task.spawn(function()
+			local FrameIndex = 0
+			while not Destroyed
+				and LoadingAnimatedArtwork.Parent
+				and LoadingAnimatedRequest == RequestId do
+				local Column = FrameIndex % LOADING_ATLAS_COLUMNS
+				local Row = math.floor(FrameIndex / LOADING_ATLAS_COLUMNS)
+				LoadingAnimatedArtwork.ImageRectOffset = Vector2.new(
+					Column * LOADING_ATLAS_FRAME_WIDTH,
+					Row * LOADING_ATLAS_FRAME_HEIGHT
+				)
+				FrameIndex = (FrameIndex + 1) % LOADING_ATLAS_FRAME_COUNT
+				task.wait(LOADING_ATLAS_FRAME_TIME)
+			end
+		end)
+	end
+
+	local function SetLoadingAnimatedArtwork(AssetUri)
+		if type(AssetUri) ~= "string" or AssetUri == "" or Destroyed then
+			return false
+		end
+
+		LoadingAnimatedRequest = LoadingAnimatedRequest + 1
+		local RequestId = LoadingAnimatedRequest
+		LoadingAnimatedArtwork.ImageTransparency = 1
+		LoadingAnimatedArtwork.ImageRectOffset = Vector2.new(0, 0)
+		local Assigned = pcall(function()
+			LoadingAnimatedArtwork.Image = AssetUri
+		end)
+
+		if not Assigned then
+			return false
+		end
+
+		AwaitLoadedImage(LoadingAnimatedArtwork, RequestId, function()
+			return LoadingAnimatedRequest
+		end, function()
+			if Destroyed or not LoadingAnimatedArtwork.Parent or LoadingAnimatedRequest ~= RequestId then
+				return
+			end
+
+			local Fade = Tween(LoadingAnimatedArtwork, 0.22, {
+				ImageTransparency = 0.04,
+			})
+			StartLoadingAtlasAnimation(RequestId)
+			Fade.Completed:Once(function()
+				if not Destroyed and LoadingAnimatedArtwork.Parent and LoadingAnimatedRequest == RequestId then
+					MarkLoadingArtworkVisible(true)
+				end
+			end)
+		end)
 
 		return true
 	end
@@ -1039,64 +1156,51 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 
 		LoadingAssetsStarted = true
 		if type(LoadAsset) ~= "function" then
-			LoadingVisualAssetsReady = true
 			return
 		end
 
-		local Pending = 3
-		local function FinishAssetRequest()
-			Pending = Pending - 1
-			if Pending <= 0 then
-				LoadingVisualAssetsReady = true
-			end
-		end
-
 		task.spawn(function()
-			local Success, AssetUri = pcall(LoadAsset, "LoadingScreenWolf")
+			local Success, AssetUri = pcall(LoadAsset, "LoadingScreenWolfAtlas")
 			if Success and type(AssetUri) == "string" and AssetUri ~= "" then
-				SetLoadingArtwork(AssetUri)
+				SetLoadingAnimatedArtwork(AssetUri)
 			end
-			FinishAssetRequest()
 		end)
 
 		task.spawn(function()
 			local Success, AssetUri = pcall(LoadAsset, "WolfBackground")
-			if Success then
+			if Success and type(AssetUri) == "string" and AssetUri ~= "" then
+				SetLoadingFallbackArtwork(AssetUri)
 				SetBackgroundImage(AssetUri)
-				if not LoadingArtworkAssigned then
-					SetLoadingArtwork(AssetUri)
-				end
 			end
-			FinishAssetRequest()
 		end)
 
 		task.spawn(function()
 			local Success, AssetUri = pcall(LoadAsset, "WolfBarIcon")
-			if Success then
+			if Success and type(AssetUri) == "string" and AssetUri ~= "" then
 				SetTitleBarIcon(AssetUri)
 			end
-			FinishAssetRequest()
 		end)
 	end
 
 	local function CompleteLoading(Instant)
-		if Destroyed or LoadingFinished then
+		if Destroyed or LoadingFinished or LoadingCompletionQueued then
 			return
 		end
 
-		SetLoadingProgress(
-			1,
-			T("loader.ready", "YOUR WORKSPACE IS READY"),
-			T("loader.readyDetail", "Opening your NEXA command deck.")
-		)
-		LoadingFinished = true
+		LoadingCompletionQueued = true
 
-		local MinimumVisibleTime = Instant and 0 or 0.9
+		local MinimumVisibleTime = Instant and 0 or 4
 		local RemainingTime = math.max(0, MinimumVisibleTime - (os.clock() - LoadingStartedAt))
 		task.delay(RemainingTime, function()
 			if Destroyed or not LoadingOverlay.Parent then
 				return
 			end
+			SetLoadingProgress(
+				1,
+				T("loader.ready", "YOUR WORKSPACE IS READY"),
+				T("loader.readyDetail", "Opening your NEXA command deck.")
+			)
+			LoadingFinished = true
 
 			LoadingBlocker.Active = false
 			WindowStack.Visible = true
@@ -1125,6 +1229,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	end
 
 	local function DestroyLoading()
+		LoadingCompletionQueued = true
 		LoadingFinished = true
 		if LoadingOverlay.Parent then
 			LoadingOverlay:Destroy()
@@ -1173,16 +1278,24 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		end
 	end)
 
-	-- A subtle camera-like drift keeps the supplied artwork alive even on clients
-	-- that expose a local GIF as a static first frame.
+	-- Both layers drift together, so switching from the PNG fallback to the loaded
+	-- atlas never produces a visible jump.
 	task.spawn(function()
 		while not Destroyed and not LoadingFinished and LoadingOverlay.Parent do
 			Tween(LoadingArtwork, 1.7, {
 				Position = UDim2.new(0, -10, 0, -5),
 				Size = UDim2.new(1, 20, 1, 10),
 			}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			Tween(LoadingAnimatedArtwork, 1.7, {
+				Position = UDim2.new(0, -10, 0, -5),
+				Size = UDim2.new(1, 20, 1, 10),
+			}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 			task.wait(1.7)
 			Tween(LoadingArtwork, 1.7, {
+				Position = UDim2.fromOffset(0, 0),
+				Size = UDim2.fromScale(1, 1),
+			}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			Tween(LoadingAnimatedArtwork, 1.7, {
 				Position = UDim2.fromOffset(0, 0),
 				Size = UDim2.fromScale(1, 1),
 			}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)

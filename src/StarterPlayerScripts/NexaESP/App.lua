@@ -186,8 +186,10 @@ function App.start(Import, LoadAsset, Options)
 		end
 
 		task.spawn(function()
-			local Deadline = os.clock() + 6
+			local StartedAt = os.clock()
+			local Deadline = StartedAt + 20
 			local LastStage = nil
+			local LastProgressBucket = -1
 
 			while not RuntimeHandle.Destroyed and os.clock() < Deadline do
 				local AssetsReady = type(Loading.IsVisualAssetsReady) ~= "function" or Loading.IsVisualAssetsReady()
@@ -199,12 +201,16 @@ function App.start(Import, LoadAsset, Options)
 
 				if type(Loading.SetProgress) == "function" then
 					local Stage = AssetsReady and "profile" or "assets"
-					if Stage ~= LastStage then
+					local ElapsedRatio = math.clamp((os.clock() - StartedAt) / 20, 0, 1)
+					local WaitingProgress = 0.82 + ElapsedRatio * 0.12
+					local ProgressBucket = math.floor(ElapsedRatio * 20)
+					if Stage ~= LastStage or ProgressBucket ~= LastProgressBucket then
 						LastStage = Stage
+						LastProgressBucket = ProgressBucket
 						if AssetsReady then
-							Loading.SetProgress(0.86, "PROFILE READY CHECK", "Waiting for your Roblox avatar to finish loading.")
+							Loading.SetProgress(WaitingProgress, "PROFILE READY CHECK", "Rendering your Roblox avatar or its live 3D fallback.")
 						else
-							Loading.SetProgress(0.82, "LOADING WOLF ASSETS", "Preparing the local artwork and identity mark.")
+							Loading.SetProgress(WaitingProgress, "LOADING WOLF ASSETS", "Rendering the animated wolf artwork and its safe fallback.")
 						end
 					end
 				end
@@ -216,12 +222,15 @@ function App.start(Import, LoadAsset, Options)
 				return
 			end
 
+			local AssetsReady = type(Loading.IsVisualAssetsReady) ~= "function" or Loading.IsVisualAssetsReady()
 			local AvatarReady = IsProfileAvatarReady()
 			if type(Loading.SetProgress) == "function" then
-				if AvatarReady then
+				if AssetsReady and AvatarReady then
 					Loading.SetProgress(0.96, "FINALIZING", "Your player profile and controls are ready.")
+				elseif not AssetsReady then
+					Loading.SetProgress(0.96, "ARTWORK FALLBACK", "The safe NEXA artwork will remain available while assets retry.")
 				else
-					Loading.SetProgress(0.96, "PROFILE FALLBACK", "Your initial will remain visible until Roblox sends the avatar.")
+					Loading.SetProgress(0.96, "3D PROFILE READY", "The live character preview remains visible while Roblox retries the thumbnail.")
 				end
 			end
 

@@ -17,6 +17,27 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	local CurrentMain = nil
 	local CurrentEsp = nil
 	local Destroyed = false
+	local Layer = {
+		MainRail = 10,
+		MainPill = 11,
+		MainButton = 12,
+		MainIconSlot = 13,
+		MainIcon = 14,
+		MainIconPart = 15,
+		MainText = 14,
+		EspRail = 20,
+		EspPill = 21,
+		EspButton = 22,
+		EspText = 23,
+	}
+
+	-- ScreenGui uses sibling-based Z ordering. Keep each interactive rail on a
+	-- deliberate layer so its transparent buttons cannot fall behind the
+	-- decorative selection pill or neighboring page content.
+	TabRail.Active = true
+	TabRail.ZIndex = Layer.MainRail
+	SubTabRail.Active = true
+	SubTabRail.ZIndex = Layer.EspRail
 
 	local MainInfo = {
 		Home = {
@@ -170,6 +191,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			BackgroundColor3 = Color,
 			BorderSizePixel = 0,
 			Active = false,
+			ZIndex = Layer.MainIconPart,
 			Parent = Parent,
 		})
 
@@ -189,6 +211,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			Size = UDim2.fromOffset(18, 18),
 			BackgroundTransparency = 1,
 			Active = false,
+			ZIndex = Layer.MainIcon,
 			Parent = Parent,
 		})
 		local Fills = {}
@@ -207,6 +230,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
 				Active = false,
+				ZIndex = Layer.MainIconPart,
 				Parent = Icon,
 			})
 			Corner(Part, Radius)
@@ -292,6 +316,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
 		Active = false,
+		ZIndex = Layer.MainPill,
 		Parent = TabRail,
 	})
 	Corner(MainActivePill, 13)
@@ -305,6 +330,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
 		Active = false,
+		ZIndex = Layer.EspPill,
 		Parent = SubTabRail,
 	})
 	Corner(EspActivePill, 8)
@@ -395,6 +421,8 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			Text = "",
 			AutoButtonColor = false,
 			Active = true,
+			Selectable = true,
+			ZIndex = Layer.MainButton,
 			Parent = TabRail,
 		})
 
@@ -405,6 +433,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			BackgroundTransparency = 0.2,
 			BorderSizePixel = 0,
 			Active = false,
+			ZIndex = Layer.MainIconSlot,
 			Parent = Button,
 		})
 		Corner(IconSlot, 9)
@@ -421,6 +450,8 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			TextSize = Name == "AutoAim" and 9 or 10,
 			Font = Enum.Font.GothamBold,
 			TextXAlignment = Enum.TextXAlignment.Left,
+			Active = false,
+			ZIndex = Layer.MainText,
 			Parent = Button,
 		})
 
@@ -465,6 +496,9 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			Text = "",
 			AutoButtonColor = false,
 			Active = true,
+			Selectable = true,
+			Visible = true,
+			ZIndex = Layer.EspButton,
 			Parent = SubTabRail,
 		})
 
@@ -478,6 +512,8 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			TextColor3 = Theme.Text,
 			TextSize = 8,
 			Font = Enum.Font.GothamBold,
+			Active = false,
+			ZIndex = Layer.EspText,
 			Parent = Button,
 		})
 

@@ -1,6 +1,7 @@
 local Runtime = {}
 
 function Runtime.new()
+	local ContentProvider = game:GetService("ContentProvider")
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
 	local TweenService = game:GetService("TweenService")
@@ -10,6 +11,7 @@ function Runtime.new()
 	local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 	return {
+		ContentProvider = ContentProvider,
 		Players = Players,
 		RunService = RunService,
 		TweenService = TweenService,
