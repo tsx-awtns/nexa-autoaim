@@ -73,8 +73,21 @@ end
 -- Raw GitHub files are not valid ImageLabel content IDs.  Executors that expose
 -- writefile + getcustomasset can turn the shipped PNG into a local asset; every
 -- other environment simply keeps the bright built-in background fallback.
+local AssetDefinitions = {
+	WolfBackground = {
+		RemotePath = "UI/Images/backgound-wolf.png",
+		CacheFile = "nexa_wolf_background_r1.png",
+	},
+	WolfBarIcon = {
+		RemotePath = "UI/Images/bar-icon-wolf.png",
+		CacheFile = "nexa_wolf_bar_icon_r1.png",
+	},
+}
+
 local function LoadAsset(Key)
-	if Key ~= "WolfBackground" then
+	local Definition = AssetDefinitions[Key]
+
+	if not Definition then
 		return nil
 	end
 
@@ -89,7 +102,7 @@ local function LoadAsset(Key)
 		return nil
 	end
 
-	local CacheFile = "nexa_wolf_background_r1.png"
+	local CacheFile = Definition.CacheFile
 
 	local function UseCache()
 		if type(isfile) == "function" then
@@ -124,7 +137,7 @@ local function LoadAsset(Key)
 	end
 
 	local Downloaded, Bytes = pcall(function()
-		return game:HttpGet(BASE_URL .. "UI/Images/backgound-wolf.png")
+		return game:HttpGet(BASE_URL .. Definition.RemotePath)
 	end)
 
 	if not Downloaded or not IsPng(Bytes) then

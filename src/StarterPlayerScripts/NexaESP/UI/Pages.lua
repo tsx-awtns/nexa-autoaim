@@ -8,90 +8,90 @@ function Pages.build(PageRefs, Controls)
 
 	Controls.CreateSection(
 		OverviewPage,
-		"Core controls",
-		"Define the information your wolf vision surfaces first."
+		"Schnellstart",
+		"Aktiviere den Wolf-Blick und waehle die Infos fuer jedes Ziel."
 	)
 
 	Controls.CreateToggle(
 		OverviewPage,
-		"ESP Engine",
-		"Arm or disarm the complete visual system in one action.",
+		"ESP aktiv",
+		"Schaltet alle visuellen Marker mit einem Klick ein oder aus.",
 		"Enabled"
 	)
 
 	Controls.CreateToggleGrid(OverviewPage, {
 		{
-			Title = "Identity",
-			Description = "Show display and account names above targets.",
+			Title = "Namen",
+			Description = "Zeigt Anzeigenamen und Spielernamen am Ziel.",
 			Setting = "ShowNames",
 		},
 		{
-			Title = "Distance",
-			Description = "Keep live spatial distance in your field of view.",
+			Title = "Distanz",
+			Description = "Blendet die Entfernung zum Ziel in Studs ein.",
 			Setting = "ShowDistance",
 		},
 		{
-			Title = "Vitality",
-			Description = "Expose current and maximum target health.",
+			Title = "Leben",
+			Description = "Zeigt aktuelle und maximale Gesundheit.",
 			Setting = "ShowHealth",
 		},
 	})
 
 	Controls.CreateSection(
 		TargetsPage,
-		"Visibility rules",
-		"Tell the sentinel exactly which players deserve focus."
+		"Zielauswahl",
+		"Lege fest, welche Spieler in deinem Blickfeld erscheinen."
 	)
 
 	Controls.CreateToggleGrid(TargetsPage, {
 		{
-			Title = "Enemies",
-			Description = "Surface players outside of your current team.",
+			Title = "Gegner",
+			Description = "Markiert Spieler ausserhalb deines Teams.",
 			Setting = "ShowEnemies",
 		},
 		{
-			Title = "Allies",
-			Description = "Include teammates in the wolf vision field.",
+			Title = "Team",
+			Description = "Zeigt auch die Spieler deines Teams an.",
 			Setting = "ShowAllies",
 		},
 		{
-			Title = "Team aura",
-			Description = "Use the native Roblox team color for each marker.",
+			Title = "Teamfarben",
+			Description = "Nutzt die Roblox-Teamfarbe fuer Marker.",
 			Setting = "UseTeamColors",
 		},
 	})
 
 	Controls.CreateSection(
 		VisualsPage,
-		"Depth and motion",
-		"Refine the way every signal settles into the world."
+		"Darstellung",
+		"Passe Tiefe, Bewegung und die Staerke deiner Marker an."
 	)
 
 	Controls.CreateToggleGrid(VisualsPage, {
 		{
-			Title = "X-ray depth",
-			Description = "Keep highlights readable through level geometry.",
+			Title = "Durch Waende",
+			Description = "Marker bleiben auch hinter Objekten sichtbar.",
 			Setting = "ThroughWalls",
 		},
 		{
-			Title = "Pulse field",
-			Description = "Give active highlights a subtle living rhythm.",
+			Title = "Puls",
+			Description = "Aktive Marker erhalten eine sanfte Bewegung.",
 			Setting = "Pulse",
 		},
 	})
 
 	Controls.CreateSliderGrid(VisualsPage, {
 		{
-			Title = "Fill opacity",
-			Description = "Control the inner highlight density.",
+			Title = "Fuellung",
+			Description = "Staerke der inneren Markierung.",
 			Setting = "FillTransparency",
 			Min = 0,
 			Max = 1,
 			Decimals = 2,
 		},
 		{
-			Title = "Edge opacity",
-			Description = "Control the marker outline density.",
+			Title = "Kontur",
+			Description = "Staerke der aeusseren Linie.",
 			Setting = "OutlineTransparency",
 			Min = 0,
 			Max = 1,
@@ -101,19 +101,19 @@ function Pages.build(PageRefs, Controls)
 
 	Controls.CreateSection(
 		RangePage,
-		"Render horizon",
-		"Set how far the sentinel looks before it chooses to stay silent."
+		"Reichweite",
+		"Bestimme, wie weit der Wolf-Blick nach Zielen sucht."
 	)
 
 	Controls.CreateSlider(
 		RangePage,
-		"Maximum distance",
-		"Targets beyond this distance stay outside the visual field.",
+		"Maximale Distanz",
+		"Ziele ausserhalb dieses Radius werden nicht dargestellt.",
 		"MaxDistance",
 		50,
 		5000,
 		0,
-		" studs"
+		" Studs"
 	)
 end
 

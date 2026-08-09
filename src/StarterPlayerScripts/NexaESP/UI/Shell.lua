@@ -7,7 +7,6 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	local Gradient = Primitives.Gradient
 	local Tween = Primitives.Tween
 	local Scale = Primitives.Scale
-	local PlayerGui = Context.PlayerGui
 
 	local ScreenGui = Create("ScreenGui", {
 		Name = "NexaESPLab",
@@ -15,9 +14,11 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		IgnoreGuiInset = true,
 		DisplayOrder = 100,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		Parent = PlayerGui,
+		Parent = Context.PlayerGui,
 	})
 
+	-- Root intentionally stays transparent.  The game is never tinted or covered:
+	-- the supplied wolf artwork belongs to the NEXA card only.
 	local Root = Create("CanvasGroup", {
 		Name = "NexaWolfRoot",
 		Size = UDim2.fromScale(1, 1),
@@ -26,103 +27,101 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = ScreenGui,
 	})
 
-	-- A native ImageLabel cannot render a raw GitHub URL.  The loader supplies an
-	-- executor-local asset URI when available; this light gradient is the fallback.
-	local SceneImage = Create("ImageLabel", {
-		Name = "WolfBackground",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ImageTransparency = 1,
-		ScaleType = Enum.ScaleType.Crop,
-		Active = false,
-		Parent = Root,
-	})
-
-	local Backdrop = Create("Frame", {
-		Name = "PastelWash",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Active = false,
-		Parent = Root,
-	})
-	Gradient(Backdrop, Theme.Background, Theme.Background2, 115, Theme.Peach)
-
-	-- Keeping the shadows and panel in one movable stack prevents the deck from
-	-- visually splitting apart when the player drags it.
 	local WindowStack = Create("CanvasGroup", {
 		Name = "WindowStack",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 18),
-		Size = UDim2.fromOffset(812, 502),
+		Position = UDim2.new(0.5, 0, 0.5, 16),
+		Size = UDim2.fromOffset(844, 524),
 		BackgroundTransparency = 1,
 		Parent = Root,
 	})
-	local MainScale = Scale(WindowStack, 0.92)
+	local MainScale = Scale(WindowStack, 0.93)
 
 	local ShadowFar = Create("Frame", {
 		Name = "DepthShadowFar",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 15),
-		Size = UDim2.fromOffset(792, 482),
+		Position = UDim2.new(0.5, 0, 0.5, 16),
+		Size = UDim2.fromOffset(832, 512),
 		BackgroundColor3 = Theme.Shadow,
-		BackgroundTransparency = 0.7,
+		BackgroundTransparency = 0.72,
 		BorderSizePixel = 0,
 		Parent = WindowStack,
 	})
-	Corner(ShadowFar, 28)
+	Corner(ShadowFar, 30)
 
 	local ShadowNear = Create("Frame", {
 		Name = "DepthShadowNear",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 8),
-		Size = UDim2.fromOffset(786, 476),
+		Size = UDim2.fromOffset(826, 506),
 		BackgroundColor3 = Theme.Shadow,
-		BackgroundTransparency = 0.82,
+		BackgroundTransparency = 0.83,
 		BorderSizePixel = 0,
 		Parent = WindowStack,
 	})
-	Corner(ShadowNear, 27)
+	Corner(ShadowNear, 29)
 
 	local Main = Create("Frame", {
 		Name = "NexaWolfDeck",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(780, 470),
-		BackgroundColor3 = Theme.Glass,
-		BackgroundTransparency = 0.12,
+		Size = UDim2.fromOffset(820, 500),
+		BackgroundColor3 = Theme.Background,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = WindowStack,
 	})
-	Corner(Main, 26)
-	Stroke(Main, Theme.Stroke, 1, 0.3)
-	Gradient(Main, Theme.Glass, Theme.Surface, 125, Theme.Glass)
+	Corner(Main, 28)
+	Stroke(Main, Theme.Stroke, 1, 0.2)
+	Gradient(Main, Theme.Background, Theme.Background2, 126, Theme.Peach)
 
 	Create("UISizeConstraint", {
-		MinSize = Vector2.new(620, 405),
-		MaxSize = Vector2.new(780, 470),
+		MinSize = Vector2.new(640, 420),
+		MaxSize = Vector2.new(820, 500),
 		Parent = Main,
 	})
+
+	local PanelImage = Create("ImageLabel", {
+		Name = "WolfPanelArtwork",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ImageTransparency = 1,
+		ScaleType = Enum.ScaleType.Crop,
+		Active = false,
+		Parent = Main,
+	})
+
+	-- This translucent veil preserves readability while keeping the artwork clearly
+	-- visible behind the whole script layout.
+	local Backdrop = Create("Frame", {
+		Name = "ArtworkVeil",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.Background,
+		BackgroundTransparency = 0.44,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = Main,
+	})
+	Gradient(Backdrop, Theme.Background, Theme.Background2, 110, Theme.Peach)
 
 	local EdgeLight = Create("Frame", {
 		Name = "IridescentEdge",
 		Position = UDim2.fromOffset(1, 1),
 		Size = UDim2.new(1, -2, 0, 3),
 		BackgroundColor3 = Theme.Peach,
-		BackgroundTransparency = 0.18,
+		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
+		Active = false,
 		Parent = Main,
 	})
-	Corner(EdgeLight, 26)
+	Corner(EdgeLight, 28)
 	Gradient(EdgeLight, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
 	local Header = Create("Frame", {
 		Name = "Chrome",
-		Size = UDim2.new(1, 0, 0, 60),
+		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = Theme.Canvas,
-		BackgroundTransparency = 0.22,
+		BackgroundTransparency = 0.16,
 		BorderSizePixel = 0,
 		Active = true,
 		Parent = Main,
@@ -134,31 +133,32 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.new(0, 0, 1, 0),
 		Size = UDim2.new(1, 0, 0, 1),
 		BackgroundColor3 = Theme.Stroke,
-		BackgroundTransparency = 0.52,
+		BackgroundTransparency = 0.34,
 		BorderSizePixel = 0,
+		Active = false,
 		Parent = Header,
 	})
 	Gradient(HeaderLine, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
 	local Brand = Create("Frame", {
 		Name = "WolfBrand",
-		Position = UDim2.fromOffset(16, 10),
-		Size = UDim2.fromOffset(142, 40),
+		Position = UDim2.fromOffset(18, 12),
+		Size = UDim2.fromOffset(176, 42),
 		BackgroundTransparency = 1,
 		Parent = Header,
 	})
 
 	local WolfMark = Create("Frame", {
 		Name = "WolfMark",
-		Size = UDim2.fromOffset(40, 40),
+		Size = UDim2.fromOffset(42, 42),
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = Brand,
 	})
-	Corner(WolfMark, 13)
-	Stroke(WolfMark, Theme.Stroke, 1, 0.3)
-	Gradient(WolfMark, Theme.Peach, Theme.Lavender, 120, Theme.Purple)
+	Corner(WolfMark, 14)
+	Stroke(WolfMark, Theme.Canvas, 1, 0.36)
+	Gradient(WolfMark, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
 
 	local WolfMarkImage = Create("ImageLabel", {
 		Name = "WolfPortrait",
@@ -176,28 +176,28 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		BackgroundTransparency = 1,
 		Text = "N",
 		TextColor3 = Theme.Canvas,
-		TextSize = 20,
+		TextSize = 21,
 		Font = Enum.Font.GothamBlack,
 		Parent = WolfMark,
 	})
 
-	local BrandTitle = Create("TextLabel", {
-		Position = UDim2.fromOffset(50, 1),
-		Size = UDim2.fromOffset(82, 22),
+	Create("TextLabel", {
+		Position = UDim2.fromOffset(53, 1),
+		Size = UDim2.fromOffset(104, 23),
 		BackgroundTransparency = 1,
 		Text = "NEXA",
 		TextColor3 = Theme.Text,
-		TextSize = 17,
+		TextSize = 18,
 		Font = Enum.Font.GothamBlack,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = Brand,
 	})
 
-	local BrandSub = Create("TextLabel", {
-		Position = UDim2.fromOffset(51, 23),
-		Size = UDim2.fromOffset(88, 13),
+	Create("TextLabel", {
+		Position = UDim2.fromOffset(54, 24),
+		Size = UDim2.fromOffset(112, 13),
 		BackgroundTransparency = 1,
-		Text = "WOLF VIEW",
+		Text = "WOLF VISUALS",
 		TextColor3 = Theme.Purple,
 		TextSize = 7,
 		Font = Enum.Font.GothamBold,
@@ -205,30 +205,30 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = Brand,
 	})
 
-	local TabRail = Create("Frame", {
-		Name = "TabRail",
+	Create("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, -18, 0.5, 0),
-		Size = UDim2.fromOffset(330, 34),
-		BackgroundColor3 = Theme.Surface2,
-		BackgroundTransparency = 0.06,
-		BorderSizePixel = 0,
+		Position = UDim2.new(0.5, 20, 0.5, 0),
+		Size = UDim2.fromOffset(190, 20),
+		BackgroundTransparency = 1,
+		Text = "PERSONAL VISUAL CONSOLE",
+		TextColor3 = Theme.SubText,
+		TextSize = 8,
+		Font = Enum.Font.GothamBold,
 		Parent = Header,
 	})
-	Corner(TabRail, 12)
-	Stroke(TabRail, Theme.Stroke, 1, 0.45)
 
 	local StatusPill = Create("Frame", {
 		Name = "SystemStatus",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -87, 0.5, 0),
-		Size = UDim2.fromOffset(86, 28),
-		BackgroundColor3 = Theme.Surface,
+		Position = UDim2.new(1, -96, 0.5, 0),
+		Size = UDim2.fromOffset(84, 29),
+		BackgroundColor3 = Theme.Glass,
+		BackgroundTransparency = 0.18,
 		BorderSizePixel = 0,
 		Parent = Header,
 	})
 	Corner(StatusPill, 99)
-	Stroke(StatusPill, Theme.Stroke, 1, 0.45)
+	Stroke(StatusPill, Theme.Stroke, 1, 0.42)
 
 	local StatusHalo = Create("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -237,6 +237,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		BackgroundColor3 = Theme.Purple,
 		BackgroundTransparency = 0.72,
 		BorderSizePixel = 0,
+		Active = false,
 		Parent = StatusPill,
 	})
 	Corner(StatusHalo, 99)
@@ -247,6 +248,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Size = UDim2.fromOffset(6, 6),
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
+		Active = false,
 		Parent = StatusPill,
 	})
 	Corner(StatusDot, 99)
@@ -266,9 +268,10 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	local MinimizeButton = Create("TextButton", {
 		Name = "Minimize",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -49, 0.5, 0),
+		Position = UDim2.new(1, -54, 0.5, 0),
 		Size = UDim2.fromOffset(28, 28),
-		BackgroundColor3 = Theme.Surface,
+		BackgroundColor3 = Theme.Glass,
+		BackgroundTransparency = 0.12,
 		BorderSizePixel = 0,
 		Text = "-",
 		TextColor3 = Theme.Text,
@@ -279,14 +282,15 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = Header,
 	})
 	Corner(MinimizeButton, 10)
-	Stroke(MinimizeButton, Theme.Stroke, 1, 0.45)
+	Stroke(MinimizeButton, Theme.Stroke, 1, 0.42)
 
 	local CloseButton = Create("TextButton", {
 		Name = "Close",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -15, 0.5, 0),
+		Position = UDim2.new(1, -18, 0.5, 0),
 		Size = UDim2.fromOffset(28, 28),
-		BackgroundColor3 = Theme.Surface,
+		BackgroundColor3 = Theme.Glass,
+		BackgroundTransparency = 0.12,
 		BorderSizePixel = 0,
 		Text = "×",
 		TextColor3 = Theme.Text,
@@ -297,66 +301,167 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = Header,
 	})
 	Corner(CloseButton, 10)
-	Stroke(CloseButton, Theme.Stroke, 1, 0.45)
+	Stroke(CloseButton, Theme.Stroke, 1, 0.42)
 
-	local Body = Create("CanvasGroup", {
-		Name = "Body",
-		Position = UDim2.fromOffset(0, 60),
-		Size = UDim2.new(1, 0, 1, -60),
-		BackgroundTransparency = 1,
+	local NavigationSurface = Create("Frame", {
+		Name = "NavigationSurface",
+		Position = UDim2.fromOffset(18, 84),
+		Size = UDim2.new(0, 138, 1, -102),
+		BackgroundColor3 = Theme.Glass,
+		BackgroundTransparency = 0.18,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
 		Parent = Main,
 	})
+	Corner(NavigationSurface, 20)
+	Stroke(NavigationSurface, Theme.Stroke, 1, 0.45)
+	Gradient(NavigationSurface, Theme.Glass, Theme.Surface2, 126)
 
-	local ContentHeader = Create("Frame", {
-		Name = "PageHeader",
-		Position = UDim2.fromOffset(22, 15),
-		Size = UDim2.new(1, -44, 0, 54),
+	Create("TextLabel", {
+		Position = UDim2.fromOffset(15, 15),
+		Size = UDim2.new(1, -30, 0, 13),
 		BackgroundTransparency = 1,
-		Parent = Body,
+		Text = "NAVIGATION",
+		TextColor3 = Theme.Purple,
+		TextSize = 7,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = NavigationSurface,
+	})
+
+	local TabRail = Create("Frame", {
+		Name = "TabRail",
+		Position = UDim2.fromOffset(8, 37),
+		Size = UDim2.new(1, -16, 0, 186),
+		BackgroundTransparency = 1,
+		Parent = NavigationSurface,
+	})
+
+	local RailDivider = Create("Frame", {
+		Position = UDim2.fromOffset(14, 235),
+		Size = UDim2.new(1, -28, 0, 1),
+		BackgroundColor3 = Theme.Stroke,
+		BackgroundTransparency = 0.58,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = NavigationSurface,
+	})
+
+	local WolfStage = Create("Frame", {
+		Name = "WolfStage",
+		Position = UDim2.fromOffset(10, 248),
+		Size = UDim2.new(1, -20, 1, -260),
+		BackgroundColor3 = Theme.Purple,
+		BackgroundTransparency = 0.22,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Parent = NavigationSurface,
+	})
+	Corner(WolfStage, 15)
+	Gradient(WolfStage, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
+
+	local WolfStageImage = Create("ImageLabel", {
+		Name = "WolfArtwork",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ImageTransparency = 1,
+		ScaleType = Enum.ScaleType.Crop,
+		Active = false,
+		Parent = WolfStage,
+	})
+
+	local StageOverlay = Create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.Ink,
+		BackgroundTransparency = 0.58,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = WolfStage,
+	})
+	Gradient(StageOverlay, Theme.Ink, Theme.Purple, 120)
+
+	Create("TextLabel", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 10, 1, -20),
+		Size = UDim2.new(1, -20, 0, 11),
+		BackgroundTransparency = 1,
+		Text = "WOLF VIEW",
+		TextColor3 = Theme.Canvas,
+		TextSize = 8,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = WolfStage,
 	})
 
 	Create("TextLabel", {
-		Size = UDim2.new(1, -92, 0, 12),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 10, 1, -8),
+		Size = UDim2.new(1, -20, 0, 9),
+		BackgroundTransparency = 1,
+		Text = "LOCAL SIGNAL",
+		TextColor3 = Theme.Lavender,
+		TextSize = 6,
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = WolfStage,
+	})
+
+	local ContentSurface = Create("CanvasGroup", {
+		Name = "ContentSurface",
+		Position = UDim2.fromOffset(174, 84),
+		Size = UDim2.new(1, -192, 1, -102),
+		BackgroundColor3 = Theme.Glass,
+		BackgroundTransparency = 0.16,
+		BorderSizePixel = 0,
+		Parent = Main,
+	})
+	Corner(ContentSurface, 22)
+	Stroke(ContentSurface, Theme.Stroke, 1, 0.42)
+	Gradient(ContentSurface, Theme.Glass, Theme.Surface, 138, Theme.Surface2)
+
+	local HeaderKicker = Create("TextLabel", {
+		Position = UDim2.fromOffset(20, 17),
+		Size = UDim2.new(1, -120, 0, 12),
 		BackgroundTransparency = 1,
 		Text = "NEXA / WOLF COMMAND DECK",
 		TextColor3 = Theme.Purple,
 		TextSize = 7,
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = ContentHeader,
+		Parent = ContentSurface,
 	})
 
 	local HeaderTitle = Create("TextLabel", {
-		Position = UDim2.fromOffset(0, 11),
-		Size = UDim2.new(1, -92, 0, 22),
+		Position = UDim2.fromOffset(20, 29),
+		Size = UDim2.new(1, -120, 0, 22),
 		BackgroundTransparency = 1,
 		Text = "Sentinel Core",
 		TextColor3 = Theme.Text,
 		TextSize = 19,
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = ContentHeader,
+		Parent = ContentSurface,
 	})
 
 	local HeaderSub = Create("TextLabel", {
-		Position = UDim2.fromOffset(0, 33),
-		Size = UDim2.new(1, -92, 0, 14),
+		Position = UDim2.fromOffset(20, 51),
+		Size = UDim2.new(1, -120, 0, 13),
 		BackgroundTransparency = 1,
 		Text = "A bright, unified view of your visual settings.",
 		TextColor3 = Theme.SubText,
-		TextSize = 9,
+		TextSize = 8,
 		Font = Enum.Font.GothamMedium,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = ContentHeader,
+		Parent = ContentSurface,
 	})
 
 	local HeaderAccent = Create("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(78, 25),
+		Position = UDim2.new(1, -18, 0, 41),
+		Size = UDim2.fromOffset(80, 27),
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
-		Parent = ContentHeader,
+		Parent = ContentSurface,
 	})
 	Corner(HeaderAccent, 10)
 	Gradient(HeaderAccent, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
@@ -372,21 +477,22 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	})
 
 	local BodyDivider = Create("Frame", {
-		Position = UDim2.fromOffset(22, 76),
-		Size = UDim2.new(1, -44, 0, 1),
+		Position = UDim2.fromOffset(20, 76),
+		Size = UDim2.new(1, -40, 0, 1),
 		BackgroundColor3 = Theme.Stroke,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 0.52,
 		BorderSizePixel = 0,
-		Parent = Body,
+		Active = false,
+		Parent = ContentSurface,
 	})
 
 	local PageHolder = Create("Frame", {
 		Name = "PageHost",
-		Position = UDim2.fromOffset(20, 90),
-		Size = UDim2.new(1, -40, 1, -104),
+		Position = UDim2.fromOffset(18, 89),
+		Size = UDim2.new(1, -36, 1, -105),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
-		Parent = Body,
+		Parent = ContentSurface,
 	})
 
 	local RestorePill = Create("Frame", {
@@ -440,8 +546,17 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 			return
 		end
 
-		SceneImage.Image = AssetUri
-		SceneImage.ImageTransparency = 0.08
+		PanelImage.Image = AssetUri
+		PanelImage.ImageTransparency = 0.06
+		WolfStageImage.Image = AssetUri
+		WolfStageImage.ImageTransparency = 0.08
+	end
+
+	local function SetTitleBarIcon(AssetUri)
+		if type(AssetUri) ~= "string" or AssetUri == "" or Destroyed then
+			return
+		end
+
 		WolfMarkImage.Image = AssetUri
 		WolfMarkImage.ImageTransparency = 0
 		WolfFallback.Visible = false
@@ -454,7 +569,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		StatusText.Text = Enabled and "ACTIVE" or "READY"
 		StatusText.TextColor3 = Enabled and Theme.Text or Theme.SubText
 		Tween(StatusPill, 0.2, {
-			BackgroundColor3 = Enabled and Theme.Surface2 or Theme.Surface,
+			BackgroundColor3 = Enabled and Theme.Surface2 or Theme.Glass,
 		})
 	end
 
@@ -475,19 +590,15 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 			return
 		end
 
-		Tween(Backdrop, 0.34, {
-			BackgroundTransparency = 0.46,
-		}, Enum.EasingStyle.Quad)
-
-		Tween(Root, 0.32, {
+		Tween(Root, 0.3, {
 			GroupTransparency = 0,
 		}, Enum.EasingStyle.Quint)
 
-		Tween(MainScale, 0.46, {
+		Tween(MainScale, 0.44, {
 			Scale = 1,
 		}, Enum.EasingStyle.Back)
 
-		Tween(WindowStack, 0.46, {
+		Tween(WindowStack, 0.44, {
 			Position = UDim2.new(0.5, 0, 0.5, 0),
 		}, Enum.EasingStyle.Back)
 	end)
@@ -500,6 +611,14 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 				SetBackgroundImage(AssetUri)
 			end
 		end)
+
+		task.spawn(function()
+			local Success, AssetUri = pcall(LoadAsset, "WolfBarIcon")
+
+			if Success then
+				SetTitleBarIcon(AssetUri)
+			end
+		end)
 	end
 
 	return {
@@ -510,7 +629,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Main = Main,
 		MainScale = MainScale,
 		Header = Header,
-		Body = Body,
+		Body = ContentSurface,
 		TabRail = TabRail,
 		PageHolder = PageHolder,
 		HeaderTitle = HeaderTitle,
@@ -522,11 +641,12 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		StatusHalo = StatusHalo,
 		MinimizeButton = MinimizeButton,
 		CloseButton = CloseButton,
-		CloseIdleColor = Theme.Surface,
+		CloseIdleColor = Theme.Glass,
 		RestorePill = RestorePill,
 		RestoreButton = RestoreButton,
 		RestoreCloseButton = RestoreCloseButton,
 		SetBackgroundImage = SetBackgroundImage,
+		SetTitleBarIcon = SetTitleBarIcon,
 		SetSystemState = SetSystemState,
 		Destroy = Destroy,
 	}

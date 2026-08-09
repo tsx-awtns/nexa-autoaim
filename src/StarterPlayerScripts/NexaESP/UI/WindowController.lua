@@ -35,8 +35,10 @@ function WindowController.bind(Context, Refs, Navigator, Primitives, Options)
 		end
 
 		local Viewport = Camera.ViewportSize
-		local MaximumX = math.max(0, Viewport.X / 2 - 150)
-		local MaximumY = math.max(0, Viewport.Y / 2 - 30)
+		local MinimumVisibleWidth = math.min(180, Refs.Main.AbsoluteSize.X)
+		local MinimumVisibleHeight = math.min(58, Refs.Main.AbsoluteSize.Y)
+		local MaximumX = math.max(0, (Viewport.X - MinimumVisibleWidth) / 2)
+		local MaximumY = math.max(0, (Viewport.Y - MinimumVisibleHeight) / 2)
 
 		return UDim2.new(
 			0.5,
@@ -65,10 +67,6 @@ function WindowController.bind(Context, Refs, Navigator, Primitives, Options)
 				Scale = 0.94,
 			}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		end
-
-		Tween(Refs.Backdrop, 0.2, {
-			BackgroundTransparency = 1,
-		}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
 		Track(Fade.Completed:Once(function()
 			if not Alive or not Closing then
@@ -100,10 +98,6 @@ function WindowController.bind(Context, Refs, Navigator, Primitives, Options)
 			Scale = 0.96,
 		}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 
-		Tween(Refs.Backdrop, 0.2, {
-			BackgroundTransparency = 0.78,
-		}, Enum.EasingStyle.Quad)
-
 		Track(Fade.Completed:Once(function()
 			if not Alive or Closing or not Minimized then
 				return
@@ -128,10 +122,6 @@ function WindowController.bind(Context, Refs, Navigator, Primitives, Options)
 		Refs.WindowStack.Visible = true
 		Refs.WindowStack.GroupTransparency = 1
 		Refs.MainScale.Scale = 0.96
-
-		Tween(Refs.Backdrop, 0.22, {
-			BackgroundTransparency = 0.46,
-		}, Enum.EasingStyle.Quad)
 
 		Tween(Refs.WindowStack, 0.28, {
 			GroupTransparency = 0,
