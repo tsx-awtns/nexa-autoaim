@@ -1,0 +1,573 @@
+-- UI copy and language handling.  It has no Roblox dependencies, which keeps
+-- it safe to load before the visual shell is created.
+
+local Localization = {}
+Localization.__index = Localization
+
+Localization.DEFAULT_LANGUAGE = "en"
+
+local LANGUAGE_ORDER = { "en", "de", "es", "fr" }
+local LANGUAGE_INFO = {
+	en = { Code = "en", Name = "English", NativeName = "English" },
+	de = { Code = "de", Name = "German", NativeName = "Deutsch" },
+	es = { Code = "es", Name = "Spanish", NativeName = "Español" },
+	fr = { Code = "fr", Name = "French", NativeName = "Français" },
+}
+
+local TRANSLATIONS = {
+	en = {
+		app = {
+			title = "NEXA",
+			tagline = "WOLF VISUALS",
+			console = "PERSONAL VISUAL CONSOLE",
+		},
+		common = {
+			ready = "READY",
+			enabled = "ON",
+			disabled = "OFF",
+			open = "Open",
+			close = "Close",
+			minimize = "Minimize",
+			restore = "Restore",
+			comingSoon = "Coming soon",
+			save = "Save",
+			cancel = "Cancel",
+		},
+		nav = {
+			home = "Home",
+			esp = "ESP",
+			autoAim = "Auto Aim",
+			engine = "Engine",
+			settings = "Settings",
+		},
+		home = {
+			eyebrow = "NEXA / COMMAND CENTER",
+			welcome = "Welcome, {name}",
+			firstLaunch = "Your wolf console is ready.",
+			returning = "Your workspace is ready.",
+			profile = "Player profile",
+			username = "Username",
+			displayName = "Display name",
+			playerId = "Player ID",
+			accountAge = "Account age",
+			place = "Current place",
+			modules = "Modules",
+			espDescription = "Configure visual player markers.",
+			autoAimDescription = "Aim assistance workspace for a future release.",
+			engineDescription = "Shared runtime and performance controls.",
+		},
+		esp = {
+			eyebrow = "ESP / VISUAL ENGINE",
+			title = "ESP Control",
+			description = "Choose which player information appears in your view.",
+			overview = "Overview",
+			identity = "Identity",
+			distance = "Distance",
+			vitality = "Vitality",
+			appearance = "Appearance",
+			team = "Teams",
+			engine = "ESP Engine",
+			engineHint = "Enable or disable all visual markers in one action.",
+			showNames = "Names",
+			showNamesHint = "Show player and display names above targets.",
+			showDistance = "Distance",
+			showDistanceHint = "Keep each target's distance in view.",
+			showHealth = "Health",
+			showHealthHint = "Show current and maximum target health.",
+			maxDistance = "Maximum distance",
+			maxDistanceHint = "Limit visuals to nearby targets.",
+			throughWalls = "Through walls",
+			throughWallsHint = "Keep markers visible behind geometry.",
+			teamColors = "Team colors",
+			teamColorsHint = "Use the target's team color when available.",
+		},
+		autoAim = {
+			eyebrow = "AUTO AIM / FUTURE MODULE",
+			title = "Auto Aim",
+			description = "This module is reserved for a future release.",
+			status = "Not available yet",
+		},
+		engine = {
+			eyebrow = "ENGINE / RUNTIME",
+			title = "Engine",
+			description = "Shared controls for the NEXA runtime.",
+			performance = "Performance",
+			stability = "Stability",
+		},
+		settings = {
+			eyebrow = "SETTINGS / PREFERENCES",
+			title = "Settings",
+			description = "Personalize your NEXA workspace.",
+			language = "Language",
+			languageHint = "Choose the language used across this interface.",
+			languageSaved = "Language saved",
+			appearance = "Appearance",
+			storage = "Storage",
+			storageHint = "Preferences are remembered when your executor supports local files.",
+		},
+	},
+	de = {
+		app = {
+			title = "NEXA",
+			tagline = "WOLF VISUALS",
+			console = "PERSÖNLICHE VISUAL-KONSOLE",
+		},
+		common = {
+			ready = "BEREIT",
+			enabled = "AN",
+			disabled = "AUS",
+			open = "Öffnen",
+			close = "Schließen",
+			minimize = "Minimieren",
+			restore = "Wiederherstellen",
+			comingSoon = "Demnächst verfügbar",
+			save = "Speichern",
+			cancel = "Abbrechen",
+		},
+		nav = {
+			home = "Startseite",
+			esp = "ESP",
+			autoAim = "Auto Aim",
+			engine = "Engine",
+			settings = "Einstellungen",
+		},
+		home = {
+			eyebrow = "NEXA / KOMMANDOZENTRALE",
+			welcome = "Willkommen, {name}",
+			firstLaunch = "Deine Wolf-Konsole ist bereit.",
+			returning = "Dein Arbeitsbereich ist bereit.",
+			profile = "Spielerprofil",
+			username = "Benutzername",
+			displayName = "Anzeigename",
+			playerId = "Spieler-ID",
+			accountAge = "Kontoalter",
+			place = "Aktueller Ort",
+			modules = "Module",
+			espDescription = "Sichtbare Spielermarkierungen konfigurieren.",
+			autoAimDescription = "Arbeitsbereich für eine zukünftige Aim-Unterstützung.",
+			engineDescription = "Gemeinsame Laufzeit- und Leistungssteuerung.",
+		},
+		esp = {
+			eyebrow = "ESP / VISUAL-ENGINE",
+			title = "ESP-Steuerung",
+			description = "Lege fest, welche Spielerinformationen sichtbar sind.",
+			overview = "Übersicht",
+			identity = "Identität",
+			distance = "Distanz",
+			vitality = "Vitalwerte",
+			appearance = "Darstellung",
+			team = "Teams",
+			engine = "ESP-Engine",
+			engineHint = "Alle visuellen Marker mit einer Aktion ein- oder ausschalten.",
+			showNames = "Namen",
+			showNamesHint = "Spieler- und Anzeigenamen über Zielen anzeigen.",
+			showDistance = "Distanz",
+			showDistanceHint = "Die Entfernung jedes Ziels sichtbar halten.",
+			showHealth = "Gesundheit",
+			showHealthHint = "Aktuelle und maximale Zielgesundheit anzeigen.",
+			maxDistance = "Maximale Distanz",
+			maxDistanceHint = "Visuals auf nahe Ziele begrenzen.",
+			throughWalls = "Durch Wände",
+			throughWallsHint = "Marker hinter Geometrie sichtbar halten.",
+			teamColors = "Teamfarben",
+			teamColorsHint = "Falls verfügbar die Teamfarbe des Ziels nutzen.",
+		},
+		autoAim = {
+			eyebrow = "AUTO AIM / ZUKÜNFTIGES MODUL",
+			title = "Auto Aim",
+			description = "Dieses Modul ist für eine spätere Version vorgesehen.",
+			status = "Noch nicht verfügbar",
+		},
+		engine = {
+			eyebrow = "ENGINE / LAUFZEIT",
+			title = "Engine",
+			description = "Gemeinsame Steuerung für die NEXA-Laufzeit.",
+			performance = "Leistung",
+			stability = "Stabilität",
+		},
+		settings = {
+			eyebrow = "EINSTELLUNGEN / PRÄFERENZEN",
+			title = "Einstellungen",
+			description = "Personalisiere deinen NEXA-Arbeitsbereich.",
+			language = "Sprache",
+			languageHint = "Wähle die Sprache für diese Oberfläche.",
+			languageSaved = "Sprache gespeichert",
+			appearance = "Darstellung",
+			storage = "Speicher",
+			storageHint = "Präferenzen werden gespeichert, wenn dein Executor lokale Dateien unterstützt.",
+		},
+	},
+	es = {
+		app = { title = "NEXA", tagline = "WOLF VISUALS", console = "CONSOLA VISUAL PERSONAL" },
+		common = { ready = "LISTO", enabled = "ACTIVO", disabled = "INACTIVO", open = "Abrir", close = "Cerrar", minimize = "Minimizar", restore = "Restaurar", comingSoon = "Próximamente", save = "Guardar", cancel = "Cancelar" },
+		nav = { home = "Inicio", esp = "ESP", autoAim = "Auto Aim", engine = "Motor", settings = "Ajustes" },
+		home = {
+			eyebrow = "NEXA / CENTRO DE MANDO", welcome = "Bienvenido, {name}", firstLaunch = "Tu consola wolf está lista.", returning = "Tu espacio está listo.",
+			profile = "Perfil del jugador", username = "Usuario", displayName = "Nombre visible", playerId = "ID del jugador", accountAge = "Antigüedad de la cuenta", place = "Lugar actual", modules = "Módulos",
+			espDescription = "Configura los marcadores visuales de jugadores.", autoAimDescription = "Espacio de asistencia de apuntado para una versión futura.", engineDescription = "Controles compartidos de rendimiento y ejecución.",
+		},
+		esp = {
+			eyebrow = "ESP / MOTOR VISUAL", title = "Control ESP", description = "Elige la información de jugadores que aparece en tu vista.", overview = "Resumen", identity = "Identidad", distance = "Distancia", vitality = "Vitalidad", appearance = "Apariencia", team = "Equipos",
+			engine = "Motor ESP", engineHint = "Activa o desactiva todos los marcadores visuales de una vez.", showNames = "Nombres", showNamesHint = "Muestra nombres de jugador y visibles sobre los objetivos.", showDistance = "Distancia", showDistanceHint = "Mantén a la vista la distancia de cada objetivo.", showHealth = "Salud", showHealthHint = "Muestra la salud actual y máxima del objetivo.", maxDistance = "Distancia máxima", maxDistanceHint = "Limita los visuales a objetivos cercanos.", throughWalls = "A través de paredes", throughWallsHint = "Mantén visibles los marcadores tras la geometría.", teamColors = "Colores de equipo", teamColorsHint = "Usa el color del equipo del objetivo cuando esté disponible.",
+		},
+		autoAim = { eyebrow = "AUTO AIM / MÓDULO FUTURO", title = "Auto Aim", description = "Este módulo está reservado para una versión futura.", status = "Aún no disponible" },
+		engine = { eyebrow = "MOTOR / EJECUCIÓN", title = "Motor", description = "Controles compartidos para la ejecución de NEXA.", performance = "Rendimiento", stability = "Estabilidad" },
+		settings = { eyebrow = "AJUSTES / PREFERENCIAS", title = "Ajustes", description = "Personaliza tu espacio NEXA.", language = "Idioma", languageHint = "Elige el idioma utilizado en esta interfaz.", languageSaved = "Idioma guardado", appearance = "Apariencia", storage = "Almacenamiento", storageHint = "Las preferencias se recuerdan cuando el executor permite archivos locales." },
+	},
+	fr = {
+		app = { title = "NEXA", tagline = "WOLF VISUALS", console = "CONSOLE VISUELLE PERSONNELLE" },
+		common = { ready = "PRÊT", enabled = "ACTIVÉ", disabled = "DÉSACTIVÉ", open = "Ouvrir", close = "Fermer", minimize = "Réduire", restore = "Restaurer", comingSoon = "Bientôt disponible", save = "Enregistrer", cancel = "Annuler" },
+		nav = { home = "Accueil", esp = "ESP", autoAim = "Auto Aim", engine = "Moteur", settings = "Paramètres" },
+		home = {
+			eyebrow = "NEXA / CENTRE DE COMMANDE", welcome = "Bienvenue, {name}", firstLaunch = "Votre console wolf est prête.", returning = "Votre espace est prêt.",
+			profile = "Profil du joueur", username = "Nom d'utilisateur", displayName = "Nom affiché", playerId = "ID du joueur", accountAge = "Âge du compte", place = "Lieu actuel", modules = "Modules",
+			espDescription = "Configurez les marqueurs visuels des joueurs.", autoAimDescription = "Espace d'assistance à la visée pour une future version.", engineDescription = "Contrôles partagés d'exécution et de performance.",
+		},
+		esp = {
+			eyebrow = "ESP / MOTEUR VISUEL", title = "Contrôle ESP", description = "Choisissez les informations de joueur visibles dans votre vue.", overview = "Vue d'ensemble", identity = "Identité", distance = "Distance", vitality = "Vitalité", appearance = "Apparence", team = "Équipes",
+			engine = "Moteur ESP", engineHint = "Activez ou désactivez tous les marqueurs visuels en une action.", showNames = "Noms", showNamesHint = "Affiche les noms des joueurs et les noms visibles au-dessus des cibles.", showDistance = "Distance", showDistanceHint = "Gardez la distance de chaque cible à l'écran.", showHealth = "Santé", showHealthHint = "Affiche la santé actuelle et maximale de la cible.", maxDistance = "Distance maximale", maxDistanceHint = "Limite les visuels aux cibles proches.", throughWalls = "À travers les murs", throughWallsHint = "Conserve les marqueurs visibles derrière la géométrie.", teamColors = "Couleurs d'équipe", teamColorsHint = "Utilise la couleur d'équipe de la cible lorsqu'elle existe.",
+		},
+		autoAim = { eyebrow = "AUTO AIM / MODULE FUTUR", title = "Auto Aim", description = "Ce module est réservé à une future version.", status = "Pas encore disponible" },
+		engine = { eyebrow = "MOTEUR / EXÉCUTION", title = "Moteur", description = "Contrôles partagés pour l'exécution de NEXA.", performance = "Performance", stability = "Stabilité" },
+		settings = { eyebrow = "PARAMÈTRES / PRÉFÉRENCES", title = "Paramètres", description = "Personnalisez votre espace NEXA.", language = "Langue", languageHint = "Choisissez la langue de cette interface.", languageSaved = "Langue enregistrée", appearance = "Apparence", storage = "Stockage", storageHint = "Les préférences sont mémorisées lorsque l'executor prend en charge les fichiers locaux." },
+	},
+}
+
+-- Kept separate from the first compact copy block so new UI wording can grow
+-- without turning the base language table into a fragile wall of text.
+local EXTRA_TRANSLATIONS = {
+	en = {
+		ui = {
+			navigation = "NAVIGATION",
+			wolfView = "WOLF VIEW",
+			localSignal = "LOCAL SIGNAL",
+		},
+		home = {
+			accountAgeValue = "{days} days on Roblox.",
+		},
+		esp = {
+			targets = "Target filters",
+			targetsHint = "Choose which players enter your field of view.",
+			range = "Range",
+			rangeHint = "Set the maximum visual acquisition distance.",
+			enemies = "Enemy targets",
+			enemiesHint = "Show players outside your current team.",
+			allies = "Team members",
+			alliesHint = "Include players on your current team.",
+			teamColorsHint = "Use the target's team color when available.",
+			pulse = "Pulse",
+			pulseHint = "Give active markers a subtle motion.",
+			fill = "Fill opacity",
+			fillHint = "Adjust the inside strength of each marker.",
+			outline = "Outline opacity",
+			outlineHint = "Adjust the outside edge of each marker.",
+		},
+	},
+	de = {
+		ui = {
+			navigation = "NAVIGATION",
+			wolfView = "WOLF-ANSICHT",
+			localSignal = "LOKALES SIGNAL",
+		},
+		home = {
+			accountAgeValue = "{days} Tage auf Roblox.",
+		},
+		esp = {
+			targets = "Zielfilter",
+			targetsHint = "Lege fest, welche Spieler in dein Sichtfeld kommen.",
+			range = "Reichweite",
+			rangeHint = "Lege die maximale Distanz fuer sichtbare Ziele fest.",
+			enemies = "Gegner",
+			enemiesHint = "Zeige Spieler ausserhalb deines aktuellen Teams.",
+			allies = "Teammitglieder",
+			alliesHint = "Schliesse Spieler deines aktuellen Teams ein.",
+			teamColorsHint = "Nutze die Teamfarbe des Ziels, wenn sie vorhanden ist.",
+			pulse = "Puls",
+			pulseHint = "Gib aktiven Markern eine dezente Bewegung.",
+			fill = "Fuellung",
+			fillHint = "Passe die Staerke der inneren Markierung an.",
+			outline = "Kontur",
+			outlineHint = "Passe die Staerke der aeusseren Linie an.",
+		},
+	},
+	es = {
+		ui = {
+			navigation = "NAVEGACION",
+			wolfView = "VISTA WOLF",
+			localSignal = "SENAL LOCAL",
+		},
+		home = {
+			accountAgeValue = "{days} dias en Roblox.",
+		},
+		esp = {
+			targets = "Filtros de objetivo",
+			targetsHint = "Elige que jugadores entran en tu campo de vision.",
+			range = "Alcance",
+			rangeHint = "Define la distancia maxima de adquisicion visual.",
+			enemies = "Objetivos enemigos",
+			enemiesHint = "Muestra jugadores fuera de tu equipo actual.",
+			allies = "Miembros del equipo",
+			alliesHint = "Incluye jugadores de tu equipo actual.",
+			teamColorsHint = "Usa el color de equipo del objetivo cuando este disponible.",
+			pulse = "Pulso",
+			pulseHint = "Da a los marcadores activos un movimiento sutil.",
+			fill = "Opacidad de relleno",
+			fillHint = "Ajusta la intensidad interior de cada marcador.",
+			outline = "Opacidad del contorno",
+			outlineHint = "Ajusta el borde exterior de cada marcador.",
+		},
+	},
+	fr = {
+		ui = {
+			navigation = "NAVIGATION",
+			wolfView = "VUE WOLF",
+			localSignal = "SIGNAL LOCAL",
+		},
+		home = {
+			accountAgeValue = "{days} jours sur Roblox.",
+		},
+		esp = {
+			targets = "Filtres de cibles",
+			targetsHint = "Choisissez les joueurs qui entrent dans votre champ de vision.",
+			range = "Portee",
+			rangeHint = "Definissez la distance maximale d'acquisition visuelle.",
+			enemies = "Cibles ennemies",
+			enemiesHint = "Affiche les joueurs hors de votre equipe actuelle.",
+			allies = "Membres de l'equipe",
+			alliesHint = "Inclut les joueurs de votre equipe actuelle.",
+			teamColorsHint = "Utilise la couleur d'equipe de la cible lorsqu'elle existe.",
+			pulse = "Pulsation",
+			pulseHint = "Donne aux marqueurs actifs un mouvement discret.",
+			fill = "Opacite du remplissage",
+			fillHint = "Ajuste la force interieure de chaque marqueur.",
+			outline = "Opacite du contour",
+			outlineHint = "Ajuste le bord exterieur de chaque marqueur.",
+		},
+	},
+}
+
+local function copyTable(Source)
+	local Result = {}
+	if type(Source) ~= "table" then
+		return Result
+	end
+	for Key, Value in pairs(Source) do
+		Result[Key] = Value
+	end
+	return Result
+end
+
+local function normalizeLanguageCode(Value)
+	if type(Value) ~= "string" then
+		return nil
+	end
+
+	local Candidate = string.lower(Value):gsub("_", "-"):gsub("%s+", "")
+	local Code = Candidate:match("^([a-z][a-z])")
+	if Code and LANGUAGE_INFO[Code] then
+		return Code
+	end
+	return nil
+end
+
+local function findInTable(Source, LanguageCode, Key)
+	local Current = Source[LanguageCode]
+	for Part in Key:gmatch("[^%.]+") do
+		if type(Current) ~= "table" then
+			return nil
+		end
+		Current = Current[Part]
+	end
+
+	return type(Current) == "string" and Current or nil
+end
+
+local function findValue(LanguageCode, Key)
+	if type(Key) ~= "string" or #Key == 0 or #Key > 160 then
+		return nil
+	end
+
+	return findInTable(TRANSLATIONS, LanguageCode, Key)
+		or findInTable(EXTRA_TRANSLATIONS, LanguageCode, Key)
+end
+
+local function substitute(Template, Parameters)
+	if type(Parameters) ~= "table" then
+		return Template
+	end
+
+	return (Template:gsub("{([%w_]+)}", function(Token)
+		local Value = Parameters[Token]
+		if Value == nil then
+			Value = Parameters[tonumber(Token)]
+		end
+		if Value == nil then
+			return "{" .. Token .. "}"
+		end
+		return tostring(Value)
+	end))
+end
+
+function Localization.normalizeLanguage(Value)
+	return normalizeLanguageCode(Value)
+end
+
+function Localization.isSupported(Value)
+	return normalizeLanguageCode(Value) ~= nil
+end
+
+function Localization.listLanguages()
+	local Result = {}
+	for _, Code in ipairs(LANGUAGE_ORDER) do
+		table.insert(Result, copyTable(LANGUAGE_INFO[Code]))
+	end
+	return Result
+end
+
+function Localization.languageInfo(Value)
+	local Code = normalizeLanguageCode(Value)
+	return Code and copyTable(LANGUAGE_INFO[Code]) or nil
+end
+
+function Localization.translate(LanguageCode, Key, Parameters)
+	local Code = normalizeLanguageCode(LanguageCode) or Localization.DEFAULT_LANGUAGE
+	local Template = findValue(Code, Key) or findValue(Localization.DEFAULT_LANGUAGE, Key)
+	if not Template then
+		return "[" .. tostring(Key) .. "]"
+	end
+	return substitute(Template, Parameters)
+end
+
+function Localization.new(PreferenceStore)
+	local InitialLanguage = Localization.DEFAULT_LANGUAGE
+	if type(PreferenceStore) == "table" and type(PreferenceStore.GetLanguage) == "function" then
+		local Success, StoredLanguage = pcall(PreferenceStore.GetLanguage, PreferenceStore)
+		InitialLanguage = Success and (normalizeLanguageCode(StoredLanguage) or InitialLanguage) or InitialLanguage
+	end
+
+	local Self = setmetatable({
+		_preferences = PreferenceStore,
+		_language = InitialLanguage,
+		_listeners = {},
+		_listenerId = 0,
+	}, Localization)
+
+	if type(PreferenceStore) == "table" and type(PreferenceStore.OnChanged) == "function" then
+		local Success, Connection = pcall(PreferenceStore.OnChanged, PreferenceStore, function(Key, Value)
+			if Key == "Language" then
+				local LanguageCode = normalizeLanguageCode(Value)
+				if LanguageCode then
+					Self:_applyLanguage(LanguageCode)
+				end
+			end
+		end)
+		if Success then
+			Self._preferenceConnection = Connection
+		end
+	end
+
+	return Self
+end
+
+function Localization:_applyLanguage(LanguageCode)
+	if self._language == LanguageCode then
+		return
+	end
+
+	local PreviousLanguage = self._language
+	self._language = LanguageCode
+	for _, Listener in pairs(self._listeners) do
+		pcall(Listener, LanguageCode, PreviousLanguage)
+	end
+end
+
+function Localization:GetLanguage()
+	return self._language
+end
+
+function Localization:GetLanguageInfo()
+	return Localization.languageInfo(self._language)
+end
+
+function Localization:GetLanguages()
+	return Localization.listLanguages()
+end
+
+function Localization:Translate(Key, Parameters)
+	return Localization.translate(self._language, Key, Parameters)
+end
+
+function Localization:SetLanguage(Value)
+	local LanguageCode = normalizeLanguageCode(Value)
+	if not LanguageCode then
+		return false, "Unsupported language."
+	end
+
+	if type(self._preferences) == "table" and type(self._preferences.SetLanguage) == "function" then
+		local Success, Changed, ErrorMessage = pcall(self._preferences.SetLanguage, self._preferences, LanguageCode)
+		if not Success then
+			return false, tostring(Changed)
+		end
+		if Changed == false then
+			return false, ErrorMessage or "Unable to save language preference."
+		end
+	end
+
+	self:_applyLanguage(LanguageCode)
+	return true
+end
+
+function Localization:IsFirstLaunch()
+	if type(self._preferences) == "table" and type(self._preferences.IsFirstLaunch) == "function" then
+		local Success, Result = pcall(self._preferences.IsFirstLaunch, self._preferences)
+		return Success and Result == true
+	end
+	return false
+end
+
+function Localization:OnLanguageChanged(Callback)
+	if type(Callback) ~= "function" then
+		return nil, "Language listener must be a function."
+	end
+
+	self._listenerId = self._listenerId + 1
+	local Id = self._listenerId
+	self._listeners[Id] = Callback
+	local Owner = self
+
+	local Connection = {}
+	function Connection:Disconnect()
+		if self._disconnected then
+			return
+		end
+		self._disconnected = true
+		Owner._listeners[Id] = nil
+	end
+	function Connection:Destroy()
+		self:Disconnect()
+	end
+	return Connection
+end
+
+function Localization:Destroy()
+	self._listeners = {}
+	if self._preferenceConnection and type(self._preferenceConnection.Disconnect) == "function" then
+		pcall(self._preferenceConnection.Disconnect, self._preferenceConnection)
+	end
+	self._preferenceConnection = nil
+end
+
+-- Lowercase aliases make the API pleasant in UI modules while the PascalCase
+-- variants remain familiar to Roblox developers.
+Localization.t = Localization.Translate
+Localization.getLanguage = Localization.GetLanguage
+Localization.getLanguageInfo = Localization.GetLanguageInfo
+Localization.getLanguages = Localization.GetLanguages
+Localization.setLanguage = Localization.SetLanguage
+Localization.isFirstLaunch = Localization.IsFirstLaunch
+Localization.onLanguageChanged = Localization.OnLanguageChanged
+Localization.ListLanguages = Localization.listLanguages
+Localization.GetSupportedLanguages = Localization.listLanguages
+Localization.GetSupportedLanguageInfo = Localization.languageInfo
+
+return Localization

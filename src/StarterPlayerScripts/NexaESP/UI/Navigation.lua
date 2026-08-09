@@ -1,6 +1,6 @@
 local Navigator = {}
 
-function Navigator.create(Refs, Theme, Primitives)
+function Navigator.create(Refs, Theme, Primitives, I18n)
 	local Create = Primitives.Create
 	local Corner = Primitives.Corner
 	local Stroke = Primitives.Stroke
@@ -9,34 +9,116 @@ function Navigator.create(Refs, Theme, Primitives)
 	local Scale = Primitives.Scale
 	local PageHolder = Refs.PageHolder
 	local TabRail = Refs.TabRail
+	local SubTabRail = Refs.SubTabRail
 	local Connections = {}
 	local Pages = {}
-	local Buttons = {}
-	local CurrentPage = nil
+	local TopButtons = {}
+	local EspButtons = {}
+	local CurrentMain = nil
+	local CurrentEsp = nil
 	local Destroyed = false
 
-	local PageTitles = {
-		Overview = {
-			"ESP Control",
-			"Schneller Zugriff auf deine sichtbaren Marker.",
-			"01",
+	local MainInfo = {
+		Home = {
+			KickerKey = "home.eyebrow",
+			Kicker = "NEXA / COMMAND CENTER",
+			TitleKey = "nav.home",
+			Title = "Home",
+			SubtitleKey = "home.returning",
+			Subtitle = "Your workspace is ready.",
+			Badge = "HOME",
 		},
-		Targets = {
-			"Ziel Filter",
-			"Lege fest, wen die Wolf View markiert.",
-			"02",
+		ESP = {
+			KickerKey = "esp.eyebrow",
+			Kicker = "NEXA / ESP MODULE",
+			TitleKey = "esp.title",
+			Title = "ESP Control",
+			SubtitleKey = "esp.description",
+			Subtitle = "Configure the visual intelligence module.",
+			Badge = "ESP",
 		},
-		Visuals = {
-			"Darstellung",
-			"Passe Tiefe, Bewegung und Klarheit an.",
-			"03",
+		AutoAim = {
+			KickerKey = "autoAim.eyebrow",
+			Kicker = "NEXA / AIM MODULE",
+			TitleKey = "autoAim.title",
+			Title = "Auto Aim",
+			SubtitleKey = "autoAim.description",
+			Subtitle = "This module is reserved for a future release.",
+			Badge = "AIM",
 		},
-		Range = {
-			"Reichweite",
-			"Bestimme den sichtbaren Erfassungsbereich.",
-			"04",
+		Settings = {
+			KickerKey = "settings.eyebrow",
+			Kicker = "NEXA / PREFERENCES",
+			TitleKey = "settings.title",
+			Title = "Settings",
+			SubtitleKey = "settings.description",
+			Subtitle = "Personalize your NEXA interface.",
+			Badge = "SET",
 		},
 	}
+
+	local EspInfo = {
+		Overview = {
+			KickerKey = "esp.eyebrow",
+			Kicker = "NEXA / ESP MODULE",
+			TitleKey = "esp.overview",
+			Title = "ESP Overview",
+			SubtitleKey = "esp.description",
+			Subtitle = "Core visual marker controls in one place.",
+			Badge = "ESP 01",
+		},
+		Targets = {
+			KickerKey = "esp.eyebrow",
+			Kicker = "NEXA / ESP MODULE",
+			TitleKey = "esp.targets",
+			Title = "Target Filters",
+			SubtitleKey = "esp.targetsHint",
+			Subtitle = "Choose the players that enter your field of view.",
+			Badge = "ESP 02",
+		},
+		Engine = {
+			KickerKey = "engine.eyebrow",
+			Kicker = "NEXA / ESP ENGINE",
+			TitleKey = "nav.engine",
+			Title = "Engine",
+			SubtitleKey = "engine.description",
+			Subtitle = "Tune rendering depth, pulse and marker clarity.",
+			Badge = "ESP 03",
+		},
+		Range = {
+			KickerKey = "esp.eyebrow",
+			Kicker = "NEXA / ESP MODULE",
+			TitleKey = "esp.range",
+			Title = "Range",
+			SubtitleKey = "esp.rangeHint",
+			Subtitle = "Set the maximum visual acquisition distance.",
+			Badge = "ESP 04",
+		},
+	}
+
+	local function T(Key, Fallback, Parameters)
+		if type(Key) ~= "string" or Key == "" then
+			return Fallback
+		end
+
+		if type(I18n) ~= "table" then
+			return Fallback
+		end
+
+		local Translate = I18n.t or I18n.Translate
+
+		if type(Translate) ~= "function" then
+			return Fallback
+		end
+
+		local Success, Result = pcall(Translate, I18n, Key, Parameters)
+
+		if Success and type(Result) == "string" and Result ~= "" and Result ~= Key and Result ~= ("[" .. Key .. "]") then
+			return Result
+		end
+
+		return Fallback
+	end
 
 	local function Track(Connection)
 		table.insert(Connections, Connection)
@@ -78,12 +160,11 @@ function Navigator.create(Refs, Theme, Primitives)
 		})
 
 		Scale(Page, 1).Name = "PageScale"
-		Pages[Name] = Page
 		return Page
 	end
 
-	local function AddIconFrame(Parent, Position, Size, Color)
-		return Create("Frame", {
+	local function AddIconFrame(Parent, Position, Size, Color, Radius)
+		local Part = Create("Frame", {
 			Position = Position,
 			Size = Size,
 			BackgroundColor3 = Color,
@@ -91,12 +172,20 @@ function Navigator.create(Refs, Theme, Primitives)
 			Active = false,
 			Parent = Parent,
 		})
+
+		if Radius then
+			Corner(Part, Radius)
+		end
+
+		return Part
 	end
 
 	local function CreateIcon(Parent, Name)
+		-- The old 18px icon was placed at 12,12 inside a 24px slot.  This
+		-- centered 18px canvas keeps every native icon aligned.
 		local Icon = Create("Frame", {
 			Name = Name .. "Icon",
-			Position = UDim2.fromOffset(12, 12),
+			Position = UDim2.fromOffset(3, 3),
 			Size = UDim2.fromOffset(18, 18),
 			BackgroundTransparency = 1,
 			Active = false,
@@ -106,12 +195,7 @@ function Navigator.create(Refs, Theme, Primitives)
 		local Strokes = {}
 
 		local function Fill(Position, Size, Radius)
-			local Part = AddIconFrame(Icon, Position, Size, Theme.Muted)
-
-			if Radius then
-				Corner(Part, Radius)
-			end
-
+			local Part = AddIconFrame(Icon, Position, Size, Theme.Purple, Radius)
 			table.insert(Fills, Part)
 			return Part
 		end
@@ -126,25 +210,26 @@ function Navigator.create(Refs, Theme, Primitives)
 				Parent = Icon,
 			})
 			Corner(Part, Radius)
-			table.insert(Strokes, Stroke(Part, Theme.Muted, 1.5, 0))
-			return Part
+			table.insert(Strokes, Stroke(Part, Theme.Purple, 1.5, 0))
 		end
 
-		if Name == "Overview" then
+		if Name == "Home" then
 			Fill(UDim2.fromOffset(2, 2), UDim2.fromOffset(6, 6), 2)
 			Fill(UDim2.fromOffset(10, 2), UDim2.fromOffset(6, 6), 2)
 			Fill(UDim2.fromOffset(2, 10), UDim2.fromOffset(6, 6), 2)
 			Fill(UDim2.fromOffset(10, 10), UDim2.fromOffset(6, 6), 2)
-		elseif Name == "Targets" then
+		elseif Name == "ESP" then
 			Ring(UDim2.fromOffset(2, 2), UDim2.fromOffset(14, 14), 99)
 			Fill(UDim2.fromOffset(8, 0), UDim2.fromOffset(2, 18), 1)
 			Fill(UDim2.fromOffset(0, 8), UDim2.fromOffset(18, 2), 1)
 			Fill(UDim2.fromOffset(7, 7), UDim2.fromOffset(4, 4), 99)
-		elseif Name == "Visuals" then
-			local Eye = Fill(UDim2.fromOffset(1, 5), UDim2.fromOffset(16, 8), 99)
-			Eye.BackgroundTransparency = 0.15
-			Fill(UDim2.fromOffset(6, 6), UDim2.fromOffset(6, 6), 99)
-		elseif Name == "Range" then
+		elseif Name == "AutoAim" then
+			Ring(UDim2.fromOffset(3, 3), UDim2.fromOffset(12, 12), 99)
+			Fill(UDim2.fromOffset(8, 0), UDim2.fromOffset(2, 5), 1)
+			Fill(UDim2.fromOffset(8, 13), UDim2.fromOffset(2, 5), 1)
+			Fill(UDim2.fromOffset(0, 8), UDim2.fromOffset(5, 2), 1)
+			Fill(UDim2.fromOffset(13, 8), UDim2.fromOffset(5, 2), 1)
+		elseif Name == "Settings" then
 			Fill(UDim2.fromOffset(1, 3), UDim2.fromOffset(16, 2), 1)
 			Fill(UDim2.fromOffset(1, 8), UDim2.fromOffset(16, 2), 1)
 			Fill(UDim2.fromOffset(1, 13), UDim2.fromOffset(16, 2), 1)
@@ -159,19 +244,6 @@ function Navigator.create(Refs, Theme, Primitives)
 		}
 	end
 
-	local ActivePill = Create("Frame", {
-		Name = "ActiveTab",
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, 0, 0, 42),
-		BackgroundColor3 = Theme.Purple,
-		BorderSizePixel = 0,
-		Active = false,
-		Parent = TabRail,
-	})
-	Corner(ActivePill, 13)
-	Stroke(ActivePill, Theme.Canvas, 1, 0.55)
-	Gradient(ActivePill, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
-
 	local function SetIconColor(Icon, Color)
 		for _, Part in ipairs(Icon.Fills) do
 			Part.BackgroundColor3 = Color
@@ -182,20 +254,24 @@ function Navigator.create(Refs, Theme, Primitives)
 		end
 	end
 
-	local function SwitchPage(Name)
-		if Destroyed or CurrentPage == Name then
-			return
-		end
+	local function UpdateHeader(Info)
+		Refs.HeaderKicker.Text = T(Info.KickerKey, Info.Kicker)
+		Refs.HeaderTitle.Text = T(Info.TitleKey, Info.Title)
+		Refs.HeaderSub.Text = T(Info.SubtitleKey, Info.Subtitle)
+		Refs.HeaderAccentText.Text = Info.Badge
+	end
 
-		local Page = Pages[Name]
-		local Info = PageTitles[Name]
-
-		if not Page or not Info then
-			return
-		end
-
-		for PageName, Candidate in pairs(Pages) do
-			Candidate.Visible = PageName == Name
+	local function ShowOnly(Page)
+		for _, Candidate in ipairs({
+			Pages.Home,
+			Pages.AutoAim,
+			Pages.Settings,
+			Pages.ESP.Overview,
+			Pages.ESP.Targets,
+			Pages.ESP.Engine,
+			Pages.ESP.Range,
+		}) do
+			Candidate.Visible = Candidate == Page
 		end
 
 		Page.CanvasPosition = Vector2.new(0, 0)
@@ -207,33 +283,109 @@ function Navigator.create(Refs, Theme, Primitives)
 				Scale = 1,
 			}, Enum.EasingStyle.Quint)
 		end
+	end
 
-		for ButtonName, Data in pairs(Buttons) do
+	local MainActivePill = Create("Frame", {
+		Name = "MainActiveTab",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, 42),
+		BackgroundColor3 = Theme.Purple,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = TabRail,
+	})
+	Corner(MainActivePill, 13)
+	Stroke(MainActivePill, Theme.Canvas, 1, 0.55)
+	Gradient(MainActivePill, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
+
+	local EspActivePill = Create("Frame", {
+		Name = "EspActiveTab",
+		Position = UDim2.fromOffset(3, 3),
+		Size = UDim2.new(0.25, -6, 1, -6),
+		BackgroundColor3 = Theme.Purple,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = SubTabRail,
+	})
+	Corner(EspActivePill, 8)
+	Gradient(EspActivePill, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
+
+	local function RefreshMainButtons(Name)
+		for ButtonName, Data in pairs(TopButtons) do
 			local Active = ButtonName == Name
-			local Color = Active and Theme.Canvas or Theme.Text
-
-			Tween(Data.Title, 0.18, {
-				TextColor3 = Color,
+			Tween(Data.Title, 0.16, {
+				TextColor3 = Active and Theme.Canvas or Theme.Text,
 			})
-			SetIconColor(Data.Icon, Active and Theme.Canvas or Theme.Purple)
-			Tween(Data.IconSlot, 0.18, {
+			Tween(Data.IconSlot, 0.16, {
 				BackgroundColor3 = Active and Theme.Canvas or Theme.Surface2,
 				BackgroundTransparency = Active and 0.68 or 0.2,
 			})
+			SetIconColor(Data.Icon, Active and Theme.Canvas or Theme.Purple)
 		end
 
-		local Index = Buttons[Name].Index
-		Tween(ActivePill, 0.28, {
-			Position = UDim2.fromOffset(0, (Index - 1) * 48),
+		Tween(MainActivePill, 0.26, {
+			Position = UDim2.fromOffset(0, (TopButtons[Name].Index - 1) * 48),
 		}, Enum.EasingStyle.Quint)
-
-		Refs.HeaderTitle.Text = Info[1]
-		Refs.HeaderSub.Text = Info[2]
-		Refs.HeaderAccentText.Text = "NODE " .. Info[3]
-		CurrentPage = Name
 	end
 
-	local function CreateNavButton(Name, Index)
+	local function RefreshEspButtons(Name)
+		for ButtonName, Data in pairs(EspButtons) do
+			Tween(Data.Title, 0.15, {
+				TextColor3 = ButtonName == Name and Theme.Canvas or Theme.Text,
+			})
+		end
+
+		Tween(EspActivePill, 0.22, {
+			Position = UDim2.new((EspButtons[Name].Index - 1) * 0.25, 3, 0, 3),
+		}, Enum.EasingStyle.Quint)
+	end
+
+	local SwitchMain
+	local function SwitchEspPage(Name, FromMainSwitch)
+		if Destroyed or not Pages.ESP[Name] then
+			return
+		end
+
+		if not FromMainSwitch and CurrentMain ~= "ESP" then
+			SwitchMain("ESP", Name)
+			return
+		end
+
+		if CurrentEsp == Name and CurrentMain == "ESP" and not FromMainSwitch then
+			return
+		end
+
+		CurrentEsp = Name
+		ShowOnly(Pages.ESP[Name])
+		UpdateHeader(EspInfo[Name])
+		RefreshEspButtons(Name)
+	end
+
+	SwitchMain = function(Name, EspPage)
+		if Destroyed or not MainInfo[Name] then
+			return
+		end
+
+		if Name == "ESP" then
+			CurrentMain = "ESP"
+			Refs.SetSubNavigationVisible(true)
+			RefreshMainButtons(Name)
+			SwitchEspPage(EspPage or CurrentEsp or "Overview", true)
+			return
+		end
+
+		if CurrentMain == Name then
+			return
+		end
+
+		CurrentMain = Name
+		Refs.SetSubNavigationVisible(false)
+		RefreshMainButtons(Name)
+		ShowOnly(Pages[Name])
+		UpdateHeader(MainInfo[Name])
+	end
+
+	local function CreateTopButton(Name, Index)
 		local Button = Create("TextButton", {
 			Name = Name,
 			Position = UDim2.fromOffset(0, (Index - 1) * 48),
@@ -257,35 +409,37 @@ function Navigator.create(Refs, Theme, Primitives)
 		})
 		Corner(IconSlot, 9)
 
-		local Icon = CreateIcon(IconSlot, Name)
-
 		local Title = Create("TextLabel", {
 			Position = UDim2.fromOffset(42, 0),
 			Size = UDim2.new(1, -48, 1, 0),
 			BackgroundTransparency = 1,
-			Text = Name,
+			Text = Name == "Home" and T("nav.home", "Home")
+				or Name == "ESP" and T("nav.esp", "ESP")
+				or Name == "AutoAim" and T("nav.autoAim", "Auto Aim")
+				or T("nav.settings", "Settings"),
 			TextColor3 = Theme.Text,
-			TextSize = 10,
+			TextSize = Name == "AutoAim" and 9 or 10,
 			Font = Enum.Font.GothamBold,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Parent = Button,
 		})
 
+		local Icon = CreateIcon(IconSlot, Name)
 		Track(Button.Activated:Connect(function()
-			SwitchPage(Name)
+			SwitchMain(Name)
 		end))
 
 		Track(Button.MouseEnter:Connect(function()
-			if CurrentPage ~= Name then
+			if CurrentMain ~= Name then
 				Tween(IconSlot, 0.15, {
 					BackgroundColor3 = Theme.Lavender,
-					BackgroundTransparency = 0.48,
+					BackgroundTransparency = 0.42,
 				})
 			end
 		end))
 
 		Track(Button.MouseLeave:Connect(function()
-			if CurrentPage ~= Name then
+			if CurrentMain ~= Name then
 				Tween(IconSlot, 0.15, {
 					BackgroundColor3 = Theme.Surface2,
 					BackgroundTransparency = 0.2,
@@ -293,23 +447,69 @@ function Navigator.create(Refs, Theme, Primitives)
 			end
 		end))
 
-		Buttons[Name] = {
-			Title = Title,
-			Icon = Icon,
-			IconSlot = IconSlot,
+		TopButtons[Name] = {
 			Index = Index,
+			Title = Title,
+			IconSlot = IconSlot,
+			Icon = Icon,
 		}
 	end
 
-	CreateNavButton("Overview", 1)
-	CreateNavButton("Targets", 2)
-	CreateNavButton("Visuals", 3)
-	CreateNavButton("Range", 4)
+	local function CreateEspButton(Name, Index)
+		local Button = Create("TextButton", {
+			Name = Name,
+			Position = UDim2.new((Index - 1) * 0.25, 0, 0, 0),
+			Size = UDim2.new(0.25, 0, 1, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Active = true,
+			Parent = SubTabRail,
+		})
 
-	CreatePage("Overview", 1)
-	CreatePage("Targets", 2)
-	CreatePage("Visuals", 3)
-	CreatePage("Range", 4)
+		local Title = Create("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = Name == "Overview" and T("esp.overview", "Overview")
+				or Name == "Targets" and T("esp.targets", "Targets")
+				or Name == "Engine" and T("nav.engine", "Engine")
+				or T("esp.range", "Range"),
+			TextColor3 = Theme.Text,
+			TextSize = 8,
+			Font = Enum.Font.GothamBold,
+			Parent = Button,
+		})
+
+		Track(Button.Activated:Connect(function()
+			SwitchEspPage(Name)
+		end))
+
+		EspButtons[Name] = {
+			Index = Index,
+			Title = Title,
+		}
+	end
+
+	CreateTopButton("Home", 1)
+	CreateTopButton("ESP", 2)
+	CreateTopButton("AutoAim", 3)
+	CreateTopButton("Settings", 4)
+
+	CreateEspButton("Overview", 1)
+	CreateEspButton("Targets", 2)
+	CreateEspButton("Engine", 3)
+	CreateEspButton("Range", 4)
+
+	Pages.Home = CreatePage("Home", 1)
+	Pages.ESP = {
+		Overview = CreatePage("ESPOverview", 2),
+		Targets = CreatePage("ESPTargets", 3),
+		Engine = CreatePage("ESPEngine", 4),
+		Range = CreatePage("ESPRange", 5),
+	}
+	Pages.AutoAim = CreatePage("AutoAim", 6)
+	Pages.Settings = CreatePage("Settings", 7)
 
 	local function Destroy()
 		if Destroyed then
@@ -327,10 +527,15 @@ function Navigator.create(Refs, Theme, Primitives)
 
 	return {
 		Pages = Pages,
-		PageTitles = PageTitles,
-		SwitchPage = SwitchPage,
+		SwitchPage = SwitchMain,
+		SwitchEspPage = SwitchEspPage,
+		OpenSection = SwitchMain,
 		GetCurrentPageInfo = function()
-			return CurrentPage and PageTitles[CurrentPage] or nil
+			if CurrentMain == "ESP" then
+				return CurrentEsp and EspInfo[CurrentEsp] or MainInfo.ESP
+			end
+
+			return CurrentMain and MainInfo[CurrentMain] or nil
 		end,
 		Destroy = Destroy,
 	}

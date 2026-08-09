@@ -1,8 +1,35 @@
 local App = {}
 
+local function copySettings(Source)
+	local Result = {}
+	if type(Source) ~= "table" then
+		return Result
+	end
+
+	for Key, Value in pairs(Source) do
+		Result[Key] = Value
+	end
+
+	return Result
+end
+
+local function restoreSettings(Destination, Snapshot)
+	if type(Destination) ~= "table" or type(Snapshot) ~= "table" then
+		return
+	end
+
+	for Key, Value in pairs(Snapshot) do
+		if Destination[Key] ~= nil and typeof(Destination[Key]) == typeof(Value) then
+			Destination[Key] = Value
+		end
+	end
+end
+
 function App.start(Import, LoadAsset)
 	assert(type(Import) == "function", "App.start requires a module loader.")
 
+	local Preferences = Import("Config/Preferences")
+	local Localization = Import("Config/Localization")
 	local Settings = Import("Config/Settings")
 	local Theme = Import("Config/Theme")
 	local Runtime = Import("Core/Runtime")
@@ -31,10 +58,15 @@ function App.start(Import, LoadAsset)
 		OldGui:Destroy()
 	end
 
+	local PreferencesState = Preferences.new()
+	local I18n = Localization.new(PreferencesState)
 	local SettingsState = Settings.new()
+	local PendingSettings = Environment.__NEXA_WOLF_PENDING_SETTINGS
+	Environment.__NEXA_WOLF_PENDING_SETTINGS = nil
+	restoreSettings(SettingsState, PendingSettings)
 	local ThemeState = Theme.new()
 	local UIPrimitives = Primitives.new(ThemeState, Context.TweenService)
-	local Refs = Shell.create(Context, ThemeState, UIPrimitives, LoadAsset)
+	local Refs = Shell.create(Context, ThemeState, UIPrimitives, LoadAsset, I18n)
 	local RuntimeHandle = {
 		Destroyed = false,
 	}
@@ -50,12 +82,37 @@ function App.start(Import, LoadAsset)
 			if SettingName == "Enabled" then
 				Refs.SetSystemState(Value)
 			end
-		end
+		end,
+		I18n
 	)
 
-	local Navigation = Navigator.create(Refs, ThemeState, UIPrimitives)
-	Pages.build(Navigation.Pages, UIControls)
-	Navigation.SwitchPage("Overview")
+	local Navigation = Navigator.create(Refs, ThemeState, UIPrimitives, I18n)
+	local RestartQueued = false
+
+	local function RebuildForLanguage()
+		if RuntimeHandle.Destroyed or RestartQueued then
+			return
+		end
+
+		RestartQueued = true
+		Environment.__NEXA_WOLF_PENDING_SETTINGS = copySettings(SettingsState)
+
+		-- A compact rebuild is the most reliable way to refresh every label,
+		-- option and navigation item without leaving old event connections alive.
+		task.defer(function()
+			if RuntimeHandle.Destroyed then
+				return
+			end
+
+			RuntimeHandle:Destroy()
+			App.start(Import, LoadAsset)
+		end)
+	end
+
+	Pages.build(Navigation.Pages, UIControls, Navigation, I18n, PreferencesState, Context, {
+		OnLanguageChanged = RebuildForLanguage,
+	})
+	Navigation.SwitchPage("Home")
 
 	local Window = WindowController.bind(
 		Context,
@@ -79,11 +136,27 @@ function App.start(Import, LoadAsset)
 
 		self.Destroyed = true
 
-		Window.Destroy()
-		Pulse.Destroy()
-		UIControls.Destroy()
-		Navigation.Destroy()
-		ESP.Destroy()
+		if Window then
+			Window.Destroy()
+		end
+		if Pulse then
+			Pulse.Destroy()
+		end
+		if UIControls then
+			UIControls.Destroy()
+		end
+		if Navigation then
+			Navigation.Destroy()
+		end
+		if ESP then
+			ESP.Destroy()
+		end
+		if I18n and type(I18n.Destroy) == "function" then
+			I18n:Destroy()
+		end
+		if PreferencesState and type(PreferencesState.Destroy) == "function" then
+			PreferencesState:Destroy()
+		end
 		Refs.Destroy()
 
 		if Environment.__NEXA_WOLF_RUNTIME == self then

@@ -1,12 +1,30 @@
 local Shell = {}
 
-function Shell.create(Context, Theme, Primitives, LoadAsset)
+function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	local Create = Primitives.Create
 	local Corner = Primitives.Corner
 	local Stroke = Primitives.Stroke
 	local Gradient = Primitives.Gradient
 	local Tween = Primitives.Tween
 	local Scale = Primitives.Scale
+
+	local function T(Key, Fallback, Parameters)
+		if type(I18n) ~= "table" then
+			return Fallback
+		end
+
+		local Translate = I18n.t or I18n.Translate
+		if type(Translate) ~= "function" then
+			return Fallback
+		end
+
+		local Success, Result = pcall(Translate, I18n, Key, Parameters)
+		if Success and type(Result) == "string" and Result ~= "" and Result ~= ("[" .. Key .. "]") then
+			return Result
+		end
+
+		return Fallback
+	end
 
 	local ScreenGui = Create("ScreenGui", {
 		Name = "NexaESPLab",
@@ -31,7 +49,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Name = "WindowStack",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 16),
-		Size = UDim2.fromOffset(844, 524),
+		Size = UDim2.fromOffset(804, 494),
 		BackgroundTransparency = 1,
 		Parent = Root,
 	})
@@ -41,7 +59,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Name = "DepthShadowFar",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 16),
-		Size = UDim2.fromOffset(832, 512),
+		Size = UDim2.fromOffset(792, 482),
 		BackgroundColor3 = Theme.Shadow,
 		BackgroundTransparency = 0.72,
 		BorderSizePixel = 0,
@@ -53,7 +71,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Name = "DepthShadowNear",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 8),
-		Size = UDim2.fromOffset(826, 506),
+		Size = UDim2.fromOffset(786, 476),
 		BackgroundColor3 = Theme.Shadow,
 		BackgroundTransparency = 0.83,
 		BorderSizePixel = 0,
@@ -65,7 +83,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Name = "NexaWolfDeck",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(820, 500),
+		Size = UDim2.fromOffset(780, 470),
 		BackgroundColor3 = Theme.Background,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -76,8 +94,8 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	Gradient(Main, Theme.Background, Theme.Background2, 126, Theme.Peach)
 
 	Create("UISizeConstraint", {
-		MinSize = Vector2.new(640, 420),
-		MaxSize = Vector2.new(820, 500),
+		MinSize = Vector2.new(620, 400),
+		MaxSize = Vector2.new(780, 470),
 		Parent = Main,
 	})
 
@@ -119,17 +137,17 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	Corner(EdgeLight, 28)
 	Gradient(EdgeLight, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
-	local Header = Create("CanvasGroup", {
+	-- Main owns the outer rounded mask.  Keeping the chrome rectangular avoids
+	-- a second pair of lower header corners cutting into the panel artwork.
+	local Header = Create("Frame", {
 		Name = "Chrome",
 		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = Theme.Canvas,
 		BackgroundTransparency = 0.16,
 		BorderSizePixel = 0,
 		Active = true,
-		ClipsDescendants = true,
 		Parent = Main,
 	})
-	Corner(Header, 27)
 
 	local HeaderGlow = Create("Frame", {
 		Name = "HeaderGlow",
@@ -203,7 +221,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(53, 1),
 		Size = UDim2.fromOffset(104, 23),
 		BackgroundTransparency = 1,
-		Text = "NEXA",
+		Text = T("app.title", "NEXA"),
 		TextColor3 = Theme.Text,
 		TextSize = 18,
 		Font = Enum.Font.GothamBlack,
@@ -215,7 +233,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(54, 24),
 		Size = UDim2.fromOffset(112, 13),
 		BackgroundTransparency = 1,
-		Text = "WOLF VISUALS",
+		Text = T("app.tagline", "WOLF VISUALS"),
 		TextColor3 = Theme.Purple,
 		TextSize = 7,
 		Font = Enum.Font.GothamBold,
@@ -228,7 +246,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.new(0.5, 20, 0.5, 0),
 		Size = UDim2.fromOffset(190, 20),
 		BackgroundTransparency = 1,
-		Text = "PERSONAL VISUAL CONSOLE",
+		Text = T("app.console", "PERSONAL VISUAL CONSOLE"),
 		TextColor3 = Theme.SubText,
 		TextSize = 8,
 		Font = Enum.Font.GothamBold,
@@ -275,7 +293,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(26, 0),
 		Size = UDim2.new(1, -30, 1, 0),
 		BackgroundTransparency = 1,
-		Text = "READY",
+		Text = T("common.ready", "READY"),
 		TextColor3 = Theme.SubText,
 		TextSize = 8,
 		Font = Enum.Font.GothamBold,
@@ -351,7 +369,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(15, 15),
 		Size = UDim2.new(1, -30, 0, 13),
 		BackgroundTransparency = 1,
-		Text = "NAVIGATION",
+		Text = T("ui.navigation", "NAVIGATION"),
 		TextColor3 = Theme.Purple,
 		TextSize = 7,
 		Font = Enum.Font.GothamBold,
@@ -418,7 +436,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.new(0, 10, 1, -20),
 		Size = UDim2.new(1, -20, 0, 11),
 		BackgroundTransparency = 1,
-		Text = "WOLF VIEW",
+		Text = T("ui.wolfView", "WOLF VIEW"),
 		TextColor3 = Theme.Canvas,
 		TextSize = 8,
 		Font = Enum.Font.GothamBold,
@@ -431,7 +449,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.new(0, 10, 1, -8),
 		Size = UDim2.new(1, -20, 0, 9),
 		BackgroundTransparency = 1,
-		Text = "LOCAL SIGNAL",
+		Text = T("ui.localSignal", "LOCAL SIGNAL"),
 		TextColor3 = Theme.Lavender,
 		TextSize = 6,
 		Font = Enum.Font.GothamBold,
@@ -469,7 +487,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(20, 17),
 		Size = UDim2.new(1, -120, 0, 12),
 		BackgroundTransparency = 1,
-		Text = "NEXA / WOLF COMMAND DECK",
+		Text = T("home.eyebrow", "NEXA / COMMAND CENTER"),
 		TextColor3 = Theme.Purple,
 		TextSize = 7,
 		Font = Enum.Font.GothamBold,
@@ -481,7 +499,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(20, 29),
 		Size = UDim2.new(1, -120, 0, 22),
 		BackgroundTransparency = 1,
-		Text = "Sentinel Core",
+		Text = T("nav.home", "Home"),
 		TextColor3 = Theme.Text,
 		TextSize = 19,
 		Font = Enum.Font.GothamBold,
@@ -493,7 +511,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Position = UDim2.fromOffset(20, 51),
 		Size = UDim2.new(1, -120, 0, 13),
 		BackgroundTransparency = 1,
-		Text = "A bright, unified view of your visual settings.",
+		Text = T("home.returning", "Your workspace is ready."),
 		TextColor3 = Theme.SubText,
 		TextSize = 8,
 		Font = Enum.Font.GothamMedium,
@@ -515,12 +533,26 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	local HeaderAccentText = Create("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Text = "WOLF 01",
+		Text = "HOME",
 		TextColor3 = Theme.Canvas,
 		TextSize = 7,
 		Font = Enum.Font.GothamBold,
 		Parent = HeaderAccent,
 	})
+
+	local SubTabRail = Create("CanvasGroup", {
+		Name = "EspSubNavigation",
+		Position = UDim2.fromOffset(18, 78),
+		Size = UDim2.new(1, -36, 0, 28),
+		BackgroundColor3 = Theme.Surface2,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		Visible = false,
+		Parent = ContentSurface,
+	})
+	Corner(SubTabRail, 10)
+	Stroke(SubTabRail, Theme.StrokeSoft, 1, 0.42)
 
 	local BodyDivider = Create("Frame", {
 		Position = UDim2.fromOffset(20, 76),
@@ -541,6 +573,20 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = ContentSurface,
 	})
 
+	local function SetSubNavigationVisible(Visible)
+		SubTabRail.Visible = Visible
+
+		if Visible then
+			BodyDivider.Position = UDim2.fromOffset(20, 116)
+			PageHolder.Position = UDim2.fromOffset(18, 129)
+			PageHolder.Size = UDim2.new(1, -36, 1, -145)
+		else
+			BodyDivider.Position = UDim2.fromOffset(20, 76)
+			PageHolder.Position = UDim2.fromOffset(18, 89)
+			PageHolder.Size = UDim2.new(1, -36, 1, -105)
+		end
+	end
+
 	local RestorePill = Create("Frame", {
 		Name = "RestorePill",
 		AnchorPoint = Vector2.new(1, 0),
@@ -559,7 +605,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Name = "Restore",
 		Size = UDim2.new(1, -39, 1, 0),
 		BackgroundTransparency = 1,
-		Text = "NEXA  •  RESTORE",
+		Text = "NEXA  •  " .. T("common.restore", "RESTORE"),
 		TextColor3 = Theme.Text,
 		TextSize = 9,
 		Font = Enum.Font.GothamBold,
@@ -612,7 +658,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		local Color = Enabled and Theme.Green or Theme.Purple
 		StatusDot.BackgroundColor3 = Color
 		StatusHalo.BackgroundColor3 = Color
-		StatusText.Text = Enabled and "ACTIVE" or "READY"
+		StatusText.Text = Enabled and T("common.enabled", "ACTIVE") or T("common.ready", "READY")
 		StatusText.TextColor3 = Enabled and Theme.Text or Theme.SubText
 		Tween(StatusPill, 0.2, {
 			BackgroundColor3 = Enabled and Theme.Surface2 or Theme.Glass,
@@ -678,6 +724,9 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Body = ContentSurface,
 		TabRail = TabRail,
 		PageHolder = PageHolder,
+		SubTabRail = SubTabRail,
+		SetSubNavigationVisible = SetSubNavigationVisible,
+		HeaderKicker = HeaderKicker,
 		HeaderTitle = HeaderTitle,
 		HeaderSub = HeaderSub,
 		HeaderAccentText = HeaderAccentText,

@@ -1,6 +1,6 @@
 local Controls = {}
 
-function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
+function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged, I18n)
 	local Create = Primitives.Create
 	local Corner = Primitives.Corner
 	local Stroke = Primitives.Stroke
@@ -12,6 +12,24 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 	local Connections = {}
 	local LayoutOrders = setmetatable({}, { __mode = "k" })
 	local Alive = true
+
+	local function T(Key, Fallback, Parameters)
+		if type(I18n) ~= "table" then
+			return Fallback
+		end
+
+		local Translate = I18n.t or I18n.Translate
+		if type(Translate) ~= "function" then
+			return Fallback
+		end
+
+		local Success, Result = pcall(Translate, I18n, Key, Parameters)
+		if Success and type(Result) == "string" and Result ~= "" and Result ~= ("[" .. Key .. "]") then
+			return Result
+		end
+
+		return Fallback
+	end
 
 	local function Track(Connection)
 		table.insert(Connections, Connection)
@@ -252,7 +270,7 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 			})
 
 			if StateLabel then
-				StateLabel.Text = Value and "AN" or "AUS"
+				StateLabel.Text = Value and T("common.enabled", "ON") or T("common.disabled", "OFF")
 				Tween(StateLabel, 0.18, {
 					TextColor3 = Value and Theme.Purple or Theme.Muted,
 				})
@@ -685,6 +703,595 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 		return Grid
 	end
 
+	local function CreateWelcome(Page, Greeting, Subtitle)
+		local Card = CreateCard(Page, UDim2.new(1, -8, 0, 96), nil, "WelcomeCard", Theme.Purple)
+
+		local Orb = Create("Frame", {
+			Name = "WelcomeOrb",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -20, 0.5, 0),
+			Size = UDim2.fromOffset(58, 58),
+			BackgroundColor3 = Theme.Lavender,
+			BackgroundTransparency = 0.38,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = 2,
+			Parent = Card,
+		})
+		Corner(Orb, 99)
+		Gradient(Orb, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
+
+		local InnerOrb = Create("Frame", {
+			Name = "WelcomeOrbCore",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(27, 27),
+			BackgroundColor3 = Theme.Canvas,
+			BackgroundTransparency = 0.16,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = 3,
+			Parent = Orb,
+		})
+		Corner(InnerOrb, 99)
+		Stroke(InnerOrb, Theme.Canvas, 1, 0.24)
+
+		local Pill = Create("Frame", {
+			Name = "WelcomePill",
+			Position = UDim2.fromOffset(18, 16),
+			Size = UDim2.fromOffset(76, 18),
+			BackgroundColor3 = Theme.Surface2,
+			BackgroundTransparency = 0.08,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Parent = Card,
+		})
+		Corner(Pill, 99)
+		Stroke(Pill, Theme.PurpleLight, 1, 0.36)
+
+		CreateText(Pill, {
+			Size = UDim2.fromScale(1, 1),
+			Text = "NEXA HOME",
+			TextColor3 = Theme.Purple,
+			TextSize = 7,
+			Font = Enum.Font.GothamBold,
+		})
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(18, 39),
+			Size = UDim2.new(1, -108, 0, 22),
+			Text = type(Greeting) == "string" and Greeting or "Welcome",
+			TextColor3 = Theme.Text,
+			TextSize = 17,
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(18, 62),
+			Size = UDim2.new(1, -108, 0, 18),
+			Text = type(Subtitle) == "string" and Subtitle or "Your personal NEXA workspace is ready.",
+			TextColor3 = Theme.SubText,
+			TextSize = 9,
+			Font = Enum.Font.GothamMedium,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		})
+
+		return Card
+	end
+
+	local function GetProfileValue(Profile, Keys, Fallback)
+		for _, Key in ipairs(Keys) do
+			local Candidate = Profile[Key]
+
+			if Candidate ~= nil and Candidate ~= "" then
+				return Candidate
+			end
+		end
+
+		return Fallback
+	end
+
+	local function CreateProfile(Page, Profile)
+		Profile = type(Profile) == "table" and Profile or {}
+
+		local Name = tostring(GetProfileValue(Profile, { "DisplayName", "Name", "Username" }, "Player"))
+		local Handle = tostring(GetProfileValue(Profile, { "Handle", "Username", "Name" }, "Local player"))
+		local Status = tostring(GetProfileValue(Profile, { "Status", "Subtitle", "Description" }, "Local session"))
+		local Avatar = GetProfileValue(Profile, { "Avatar", "Image", "Thumbnail" }, nil)
+		local UserId = GetProfileValue(Profile, { "UserId", "Id" }, nil)
+
+		local Card = CreateCard(Page, UDim2.new(1, -8, 0, 116), nil, "ProfileCard", Theme.Pink)
+
+		local AvatarMask = Create("CanvasGroup", {
+			Name = "ProfileAvatar",
+			Position = UDim2.fromOffset(18, 20),
+			Size = UDim2.fromOffset(58, 58),
+			BackgroundColor3 = Theme.Purple,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+			ZIndex = 3,
+			Parent = Card,
+		})
+		Corner(AvatarMask, 99)
+		Stroke(AvatarMask, Theme.Canvas, 2, 0.2)
+		Gradient(AvatarMask, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
+
+		local AvatarImage = Create("ImageLabel", {
+			Name = "AvatarImage",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Image = type(Avatar) == "string" and Avatar or "",
+			ImageTransparency = type(Avatar) == "string" and Avatar ~= "" and 0 or 1,
+			ScaleType = Enum.ScaleType.Crop,
+			Active = false,
+			ZIndex = 4,
+			Parent = AvatarMask,
+		})
+		Corner(AvatarImage, 99)
+
+		local Initial = Name:sub(1, 1):upper()
+		CreateText(AvatarMask, {
+			Size = UDim2.fromScale(1, 1),
+			Text = Initial ~= "" and Initial or "P",
+			TextColor3 = Theme.Canvas,
+			TextSize = 23,
+			Font = Enum.Font.GothamBlack,
+			Visible = type(Avatar) ~= "string" or Avatar == "",
+			ZIndex = 5,
+		})
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(90, 18),
+			Size = UDim2.new(1, -204, 0, 19),
+			Text = Name,
+			TextColor3 = Theme.Text,
+			TextSize = 14,
+			Font = Enum.Font.GothamBold,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(90, 38),
+			Size = UDim2.new(1, -204, 0, 14),
+			Text = "@" .. Handle,
+			TextColor3 = Theme.Purple,
+			TextSize = 8,
+			Font = Enum.Font.GothamBold,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(90, 58),
+			Size = UDim2.new(1, -204, 0, 25),
+			Text = Status,
+			TextColor3 = Theme.SubText,
+			TextSize = 8,
+			Font = Enum.Font.GothamMedium,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		})
+
+		local Meta = Create("Frame", {
+			Name = "ProfileMeta",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -17, 0.5, 0),
+			Size = UDim2.fromOffset(90, 52),
+			BackgroundColor3 = Theme.Surface2,
+			BackgroundTransparency = 0.1,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Parent = Card,
+		})
+		Corner(Meta, 14)
+		Stroke(Meta, Theme.StrokeSoft, 1, 0.38)
+
+		CreateText(Meta, {
+			Position = UDim2.fromOffset(10, 9),
+			Size = UDim2.new(1, -20, 0, 10),
+			Text = T("home.profile", "PROFILE"),
+			TextColor3 = Theme.Muted,
+			TextSize = 7,
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 4,
+		})
+
+		CreateText(Meta, {
+			Position = UDim2.fromOffset(10, 22),
+			Size = UDim2.new(1, -20, 0, 18),
+			Text = UserId and ("ID " .. tostring(UserId)) or T("common.ready", "CONNECTED"),
+			TextColor3 = Theme.Text,
+			TextSize = 8,
+			Font = Enum.Font.GothamBold,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 4,
+		})
+
+		return Card
+	end
+
+	local function CreateActionGrid(Page, Actions)
+		Actions = type(Actions) == "table" and Actions or {}
+
+		local Count = #Actions
+		local Grid = Create("Frame", {
+			Name = "ActionGrid",
+			Size = UDim2.new(1, -8, 0, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			LayoutOrder = NextLayoutOrder(Page),
+			Parent = Page,
+		})
+
+		if Count == 0 then
+			return Grid
+		end
+
+		local Columns = Count <= 2 and Count or 3
+		local Rows = math.ceil(Count / Columns)
+		local Gap = 8
+		local TileHeight = 82
+		Grid.Size = UDim2.new(1, -8, 0, Rows * TileHeight + (Rows - 1) * Gap)
+
+		for Index, Action in ipairs(Actions) do
+			Action = type(Action) == "table" and Action or {}
+
+			local Column = (Index - 1) % Columns
+			local Row = math.floor((Index - 1) / Columns)
+			local Accent = typeof(Action.Accent) == "Color3" and Action.Accent or Theme.Purple
+			local Button = AddCardChrome(Create("TextButton", {
+				Name = "Action" .. tostring(Index),
+				Position = UDim2.new(
+					Column / Columns,
+					Column * Gap / Columns,
+					0,
+					Row * (TileHeight + Gap)
+				),
+				Size = UDim2.new(1 / Columns, -Gap * (Columns - 1) / Columns, 0, TileHeight),
+				BackgroundColor3 = Theme.Surface,
+				BackgroundTransparency = 0.055,
+				BorderSizePixel = 0,
+				Text = "",
+				AutoButtonColor = false,
+				Active = true,
+				Parent = Grid,
+			}), Accent)
+
+			local Dot = Create("Frame", {
+				Position = UDim2.fromOffset(15, 15),
+				Size = UDim2.fromOffset(7, 7),
+				BackgroundColor3 = Accent,
+				BorderSizePixel = 0,
+				Active = false,
+				ZIndex = 3,
+				Parent = Button,
+			})
+			Corner(Dot, 99)
+
+			CreateText(Button, {
+				Position = UDim2.fromOffset(28, 10),
+				Size = UDim2.new(1, -47, 0, 20),
+				Text = type(Action.Title) == "string" and Action.Title or "Action",
+				TextColor3 = Theme.Text,
+				TextSize = 11,
+				Font = Enum.Font.GothamBold,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			})
+
+			CreateText(Button, {
+				Position = UDim2.fromOffset(15, 35),
+				Size = UDim2.new(1, -30, 0, 28),
+				Text = type(Action.Description) == "string" and Action.Description or "Open this workspace.",
+				TextColor3 = Theme.SubText,
+				TextSize = 8,
+				Font = Enum.Font.GothamMedium,
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			})
+
+			local Arrow = CreateText(Button, {
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -13, 1, -8),
+				Size = UDim2.fromOffset(14, 14),
+				Text = ">",
+				TextColor3 = Accent,
+				TextSize = 13,
+				Font = Enum.Font.GothamBold,
+				TextXAlignment = Enum.TextXAlignment.Right,
+			})
+
+			local ButtonScale = Scale(Button, 1)
+			Track(Button.InputBegan:Connect(function(Input)
+				if not Alive then
+					return
+				end
+
+				if Input.UserInputType == Enum.UserInputType.MouseButton1
+					or Input.UserInputType == Enum.UserInputType.Touch then
+					Tween(ButtonScale, 0.1, { Scale = 0.97 })
+					Tween(Arrow, 0.1, { TextColor3 = Theme.Text })
+				end
+			end))
+
+			Track(Button.InputEnded:Connect(function(Input)
+				if Input.UserInputType == Enum.UserInputType.MouseButton1
+					or Input.UserInputType == Enum.UserInputType.Touch then
+					Tween(ButtonScale, 0.14, { Scale = 1 })
+					Tween(Arrow, 0.14, { TextColor3 = Accent })
+				end
+			end))
+
+			Track(Button.Activated:Connect(function()
+				if Alive and type(Action.Callback) == "function" then
+					Action.Callback(Action, Index)
+				end
+			end))
+		end
+
+		return Grid
+	end
+
+	local function CreateSelect(Page, Title, Description, Value, Options, Callback)
+		Options = type(Options) == "table" and Options or {}
+
+		local BaseHeight = 88
+		local OptionHeight = 32
+		local Gap = 5
+		local Card = CreateCard(Page, UDim2.new(1, -8, 0, BaseHeight), nil, "SelectCard", Theme.Blue)
+		local SelectedValue = Value
+		local IsOpen = false
+		local TransitionId = 0
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(18, 13),
+			Size = UDim2.new(1, -36, 0, 18),
+			Text = type(Title) == "string" and Title or "Select",
+			TextColor3 = Theme.Text,
+			TextSize = 13,
+			Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		CreateText(Card, {
+			Position = UDim2.fromOffset(18, 33),
+			Size = UDim2.new(1, -36, 0, 16),
+			Text = type(Description) == "string" and Description or "Choose an option.",
+			TextColor3 = Theme.SubText,
+			TextSize = 8,
+			Font = Enum.Font.GothamMedium,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		local SelectedButton = Create("TextButton", {
+			Name = "SelectedValue",
+			Position = UDim2.fromOffset(18, 55),
+			Size = UDim2.new(1, -36, 0, 24),
+			BackgroundColor3 = Theme.Surface2,
+			BackgroundTransparency = 0.04,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Active = true,
+			ZIndex = 5,
+			Parent = Card,
+		})
+		Corner(SelectedButton, 9)
+		local SelectedStroke = Stroke(SelectedButton, Theme.StrokeSoft, 1, 0.28)
+
+		local ValueLabel = CreateText(SelectedButton, {
+			Position = UDim2.fromOffset(10, 0),
+			Size = UDim2.new(1, -31, 1, 0),
+			Text = "",
+			TextColor3 = Theme.Purple,
+			TextSize = 9,
+			Font = Enum.Font.GothamBold,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 6,
+		})
+
+		local Chevron = CreateText(SelectedButton, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(14, 14),
+			Text = "v",
+			TextColor3 = Theme.Purple,
+			TextSize = 11,
+			Font = Enum.Font.GothamBold,
+			ZIndex = 6,
+		})
+
+		local OptionList = Create("Frame", {
+			Name = "Options",
+			Position = UDim2.fromOffset(18, 84),
+			Size = UDim2.new(1, -36, 0, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Visible = false,
+			ZIndex = 7,
+			Parent = Card,
+		})
+
+		local function GetOptionValue(Option)
+			if type(Option) == "table" then
+				return Option.Value ~= nil and Option.Value or (Option.Key ~= nil and Option.Key or Option.Label)
+			end
+
+			return Option
+		end
+
+		local function GetOptionLabel(Option)
+			if type(Option) == "table" then
+				return tostring(Option.Label or Option.Text or Option.Value or Option.Key or "Option")
+			end
+
+			return tostring(Option or "Option")
+		end
+
+		local function GetLabelForValue(Candidate)
+			for _, Option in ipairs(Options) do
+				if GetOptionValue(Option) == Candidate then
+					return GetOptionLabel(Option)
+				end
+			end
+
+			return tostring(Candidate or "Select")
+		end
+
+		local function SetOpen(Open)
+			Open = Open == true and #Options > 0
+
+			if IsOpen == Open then
+				return
+			end
+
+			IsOpen = Open
+			TransitionId = TransitionId + 1
+			local CurrentTransition = TransitionId
+			local OptionsHeight = #Options * OptionHeight + math.max(#Options - 1, 0) * Gap
+			Chevron.Text = Open and "^" or "v"
+
+			if Open then
+				OptionList.Visible = true
+			end
+
+			Tween(Card, 0.18, {
+				Size = UDim2.new(1, -8, 0, Open and (BaseHeight + 6 + OptionsHeight) or BaseHeight),
+			})
+			Tween(SelectedStroke, 0.18, {
+				Color = Open and Theme.PurpleLight or Theme.StrokeSoft,
+				Transparency = Open and 0.04 or 0.28,
+			})
+
+			if not Open then
+				task.delay(0.19, function()
+					if Alive and not IsOpen and TransitionId == CurrentTransition then
+						OptionList.Visible = false
+					end
+				end)
+			end
+		end
+
+		local function SetValue(NewValue, Silent)
+			SelectedValue = NewValue
+			ValueLabel.Text = GetLabelForValue(NewValue)
+
+			if not Silent and type(Callback) == "function" then
+				Callback(NewValue)
+			end
+		end
+
+		for Index, Option in ipairs(Options) do
+			local OptionValue = GetOptionValue(Option)
+			local Button = Create("TextButton", {
+				Name = "Option" .. tostring(Index),
+				Position = UDim2.fromOffset(0, (Index - 1) * (OptionHeight + Gap)),
+				Size = UDim2.new(1, 0, 0, OptionHeight),
+				BackgroundColor3 = Theme.Glass,
+				BackgroundTransparency = 0.02,
+				BorderSizePixel = 0,
+				Text = "",
+				AutoButtonColor = false,
+				Active = true,
+				ZIndex = 8,
+				Parent = OptionList,
+			})
+			Corner(Button, 9)
+			local OptionStroke = Stroke(Button, Theme.StrokeSoft, 1, 0.42)
+
+			local Dot = Create("Frame", {
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 10, 0.5, 0),
+				Size = UDim2.fromOffset(6, 6),
+				BackgroundColor3 = Theme.Purple,
+				BorderSizePixel = 0,
+				Active = false,
+				ZIndex = 9,
+				Parent = Button,
+			})
+			Corner(Dot, 99)
+
+			CreateText(Button, {
+				Position = UDim2.fromOffset(24, 0),
+				Size = UDim2.new(1, -34, 1, 0),
+				Text = GetOptionLabel(Option),
+				TextColor3 = Theme.Text,
+				TextSize = 9,
+				Font = Enum.Font.GothamBold,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 9,
+			})
+
+			Track(Button.MouseEnter:Connect(function()
+				if Alive then
+					Tween(Button, 0.12, {
+						BackgroundColor3 = Theme.SurfaceHover,
+						BackgroundTransparency = 0,
+					})
+					Tween(OptionStroke, 0.12, {
+						Color = Theme.PurpleLight,
+						Transparency = 0.1,
+					})
+				end
+			end))
+
+			Track(Button.MouseLeave:Connect(function()
+				if Alive then
+					Tween(Button, 0.12, {
+						BackgroundColor3 = Theme.Glass,
+						BackgroundTransparency = 0.02,
+					})
+					Tween(OptionStroke, 0.12, {
+						Color = Theme.StrokeSoft,
+						Transparency = 0.42,
+					})
+				end
+			end))
+
+			Track(Button.Activated:Connect(function()
+				if not Alive then
+					return
+				end
+
+				SetValue(OptionValue)
+				SetOpen(false)
+			end))
+		end
+
+		Track(SelectedButton.Activated:Connect(function()
+			if Alive then
+				SetOpen(not IsOpen)
+			end
+		end))
+
+		SetValue(SelectedValue, true)
+
+		return {
+			Card = Card,
+			GetValue = function()
+				return SelectedValue
+			end,
+			SetValue = SetValue,
+			Open = function()
+				SetOpen(true)
+			end,
+			Close = function()
+				SetOpen(false)
+			end,
+		}
+	end
+
 	local function Destroy()
 		if not Alive then
 			return
@@ -704,6 +1311,10 @@ function Controls.create(Context, Settings, Theme, Primitives, OnSettingChanged)
 		CreateToggleGrid = CreateToggleGrid,
 		CreateSlider = CreateSlider,
 		CreateSliderGrid = CreateSliderGrid,
+		CreateWelcome = CreateWelcome,
+		CreateProfile = CreateProfile,
+		CreateActionGrid = CreateActionGrid,
+		CreateSelect = CreateSelect,
 		Destroy = Destroy,
 	}
 end

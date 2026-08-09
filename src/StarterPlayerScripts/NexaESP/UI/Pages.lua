@@ -1,97 +1,285 @@
 local Pages = {}
 
-function Pages.build(PageRefs, Controls)
-	local OverviewPage = PageRefs.Overview
-	local TargetsPage = PageRefs.Targets
-	local VisualsPage = PageRefs.Visuals
-	local RangePage = PageRefs.Range
+local function callMethod(Object, Names, ...)
+	if type(Object) ~= "table" then
+		return nil
+	end
 
+	for _, Name in ipairs(Names) do
+		local Method = Object[Name]
+		if type(Method) == "function" then
+			local Success, First, Second = pcall(Method, Object, ...)
+			if Success then
+				return First, Second
+			end
+		end
+	end
+
+	return nil
+end
+
+local function translate(I18n, Key, Fallback, Parameters)
+	local Result = callMethod(I18n, { "t", "Translate" }, Key, Parameters)
+
+	if type(Result) == "string"
+		and Result ~= ""
+		and Result ~= Key
+		and Result ~= "[" .. Key .. "]" then
+		return Result
+	end
+
+	return Fallback
+end
+
+local function openSection(Navigation, Name, EspPage)
+	if type(Navigation) ~= "table" then
+		return
+	end
+
+	local Open = Navigation.OpenSection or Navigation.SwitchPage
+	if type(Open) ~= "function" then
+		return
+	end
+
+	local Success = pcall(Open, Name, EspPage)
+	if not Success then
+		pcall(Open, Navigation, Name, EspPage)
+	end
+end
+
+local function getPlayerProfile(Context, I18n)
+	local Player = type(Context) == "table" and Context.LocalPlayer or nil
+
+	if type(Player) ~= "userdata" and type(Player) ~= "table" then
+		return {
+			DisplayName = "Player",
+			Username = "Player",
+			Status = translate(I18n, "home.returning", "Your workspace is ready."),
+		}
+	end
+
+	local DisplayName = Player.DisplayName
+	if type(DisplayName) ~= "string" or DisplayName == "" then
+		DisplayName = Player.Name
+	end
+
+	local Username = Player.Name
+	if type(Username) ~= "string" or Username == "" then
+		Username = DisplayName or "Player"
+	end
+
+	local AccountAge = tonumber(Player.AccountAge)
+	local Status = translate(I18n, "home.returning", "Your workspace is ready.")
+	if AccountAge then
+		Status = Status .. " " .. translate(I18n, "home.accountAgeValue", "{days} days on Roblox.", {
+			days = AccountAge,
+		})
+	end
+
+	local Avatar = ""
+	local UserId = tonumber(Player.UserId)
+	if UserId and UserId > 0 then
+		Avatar = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(UserId) .. "&w=150&h=150"
+	end
+
+	return {
+		DisplayName = DisplayName or "Player",
+		Username = Username,
+		Handle = Username,
+		Status = Status,
+		UserId = UserId,
+		Avatar = Avatar,
+	}
+end
+
+local function getLanguageOptions(I18n)
+	local Languages = callMethod(I18n, { "getLanguages", "GetLanguages" })
+	local Options = {}
+
+	if type(Languages) == "table" then
+		for _, Language in ipairs(Languages) do
+			if type(Language) == "table" then
+				local Code = Language.Code or Language.code or Language.Value or Language.value
+				local Label = Language.NativeName or Language.nativeName or Language.Name or Language.name
+
+				if type(Code) == "string" and type(Label) == "string" then
+					table.insert(Options, {
+						Value = Code,
+						Label = Label,
+					})
+				end
+			elseif type(Language) == "string" then
+				table.insert(Options, {
+					Value = Language,
+					Label = Language,
+				})
+			end
+		end
+	end
+
+	if #Options == 0 then
+		Options = {
+			{ Value = "en", Label = "English" },
+			{ Value = "de", Label = "Deutsch" },
+			{ Value = "es", Label = "Espanol" },
+			{ Value = "fr", Label = "Francais" },
+		}
+	end
+
+	return Options
+end
+
+function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context, Options)
+	PageRefs = type(PageRefs) == "table" and PageRefs or {}
+	Controls = type(Controls) == "table" and Controls or {}
+	Options = type(Options) == "table" and Options or {}
+
+	local HomePage = PageRefs.Home
+	local EspPages = PageRefs.ESP or {}
+	local OverviewPage = EspPages.Overview
+	local TargetsPage = EspPages.Targets
+	local EnginePage = EspPages.Engine
+	local RangePage = EspPages.Range
+	local AutoAimPage = PageRefs.AutoAim
+	local SettingsPage = PageRefs.Settings
+
+	if not (HomePage and OverviewPage and TargetsPage and EnginePage and RangePage and AutoAimPage and SettingsPage) then
+		warn("[Nexa Wolf] UI pages were not created by the navigator.")
+		return
+	end
+
+	local T = function(Key, Fallback, Parameters)
+		return translate(I18n, Key, Fallback, Parameters)
+	end
+
+	local IsFirstLaunch = callMethod(I18n, { "isFirstLaunch", "IsFirstLaunch" })
+	if IsFirstLaunch == nil then
+		IsFirstLaunch = callMethod(Preferences, { "isFirstLaunch", "IsFirstLaunch" })
+	end
+
+	local Profile = getPlayerProfile(Context, I18n)
+	local Greeting = T("home.welcome", "Welcome, {name}", {
+		name = Profile.DisplayName,
+	})
+	local WelcomeSubtitle = IsFirstLaunch == true
+		and T("home.firstLaunch", "Your wolf console is ready.")
+		or T("home.returning", "Your workspace is ready.")
+
+	-- Home keeps the player-facing entry point separate from ESP configuration.
+	Controls.CreateWelcome(HomePage, Greeting, WelcomeSubtitle)
+	Controls.CreateProfile(HomePage, Profile)
+	Controls.CreateSection(
+		HomePage,
+		T("home.modules", "Modules"),
+		T("home.espDescription", "Open a workspace to continue.")
+	)
+	Controls.CreateActionGrid(HomePage, {
+		{
+			Title = T("nav.esp", "ESP"),
+			Description = T("home.espDescription", "Configure visual player markers."),
+			Callback = function()
+				openSection(Navigation, "ESP", "Overview")
+			end,
+		},
+		{
+			Title = T("nav.autoAim", "Auto Aim"),
+			Description = T("home.autoAimDescription", "Aim assistance workspace for a future release."),
+			Callback = function()
+				openSection(Navigation, "AutoAim")
+			end,
+		},
+		{
+			Title = T("nav.settings", "Settings"),
+			Description = T("settings.description", "Personalize your NEXA workspace."),
+			Callback = function()
+				openSection(Navigation, "Settings")
+			end,
+		},
+	})
+
+	-- ESP has its own subpages. Every control retains the prior settings key so
+	-- the rendering controller continues to receive the same configuration.
 	Controls.CreateSection(
 		OverviewPage,
-		"Schnellstart",
-		"Aktiviere den Wolf-Blick und waehle die Infos fuer jedes Ziel."
+		T("esp.overview", "Overview"),
+		T("esp.description", "Choose which player information appears in your view.")
 	)
-
 	Controls.CreateToggle(
 		OverviewPage,
-		"ESP aktiv",
-		"Schaltet alle visuellen Marker mit einem Klick ein oder aus.",
+		T("esp.engine", "ESP Engine"),
+		T("esp.engineHint", "Enable or disable all visual markers in one action."),
 		"Enabled"
 	)
-
 	Controls.CreateToggleGrid(OverviewPage, {
 		{
-			Title = "Namen",
-			Description = "Zeigt Anzeigenamen und Spielernamen am Ziel.",
+			Title = T("esp.showNames", "Names"),
+			Description = T("esp.showNamesHint", "Show player and display names above targets."),
 			Setting = "ShowNames",
 		},
 		{
-			Title = "Distanz",
-			Description = "Blendet die Entfernung zum Ziel in Studs ein.",
+			Title = T("esp.showDistance", "Distance"),
+			Description = T("esp.showDistanceHint", "Keep each target's distance in view."),
 			Setting = "ShowDistance",
 		},
 		{
-			Title = "Leben",
-			Description = "Zeigt aktuelle und maximale Gesundheit.",
+			Title = T("esp.showHealth", "Health"),
+			Description = T("esp.showHealthHint", "Show current and maximum target health."),
 			Setting = "ShowHealth",
 		},
 	})
 
 	Controls.CreateSection(
 		TargetsPage,
-		"Zielauswahl",
-		"Lege fest, welche Spieler in deinem Blickfeld erscheinen."
+		T("esp.team", "Target filters"),
+		T("esp.description", "Choose the players that enter your field of view.")
 	)
-
 	Controls.CreateToggleGrid(TargetsPage, {
 		{
-			Title = "Gegner",
-			Description = "Markiert Spieler ausserhalb deines Teams.",
+			Title = T("esp.enemies", "Enemy targets"),
+			Description = T("esp.enemiesHint", "Show players outside your current team."),
 			Setting = "ShowEnemies",
 		},
 		{
-			Title = "Team",
-			Description = "Zeigt auch die Spieler deines Teams an.",
+			Title = T("esp.allies", "Team members"),
+			Description = T("esp.alliesHint", "Include players on your current team."),
 			Setting = "ShowAllies",
 		},
 		{
-			Title = "Teamfarben",
-			Description = "Nutzt die Roblox-Teamfarbe fuer Marker.",
+			Title = T("esp.teamColors", "Team colors"),
+			Description = T("esp.teamColorsHint", "Use the target's team color when available."),
 			Setting = "UseTeamColors",
 		},
 	})
 
 	Controls.CreateSection(
-		VisualsPage,
-		"Darstellung",
-		"Passe Tiefe, Bewegung und die Staerke deiner Marker an."
+		EnginePage,
+		T("nav.engine", "Engine"),
+		T("engine.description", "Shared controls for the NEXA runtime.")
 	)
-
-	Controls.CreateToggleGrid(VisualsPage, {
+	Controls.CreateToggleGrid(EnginePage, {
 		{
-			Title = "Durch Waende",
-			Description = "Marker bleiben auch hinter Objekten sichtbar.",
+			Title = T("esp.throughWalls", "Through walls"),
+			Description = T("esp.throughWallsHint", "Keep markers visible behind geometry."),
 			Setting = "ThroughWalls",
 		},
 		{
-			Title = "Puls",
-			Description = "Aktive Marker erhalten eine sanfte Bewegung.",
+			Title = T("esp.pulse", "Pulse"),
+			Description = T("esp.pulseHint", "Give active markers a subtle motion."),
 			Setting = "Pulse",
 		},
 	})
-
-	Controls.CreateSliderGrid(VisualsPage, {
+	Controls.CreateSliderGrid(EnginePage, {
 		{
-			Title = "Fuellung",
-			Description = "Staerke der inneren Markierung.",
+			Title = T("esp.fill", "Fill opacity"),
+			Description = T("esp.fillHint", "Adjust the inside strength of each marker."),
 			Setting = "FillTransparency",
 			Min = 0,
 			Max = 1,
 			Decimals = 2,
 		},
 		{
-			Title = "Kontur",
-			Description = "Staerke der aeusseren Linie.",
+			Title = T("esp.outline", "Outline opacity"),
+			Description = T("esp.outlineHint", "Adjust the outside edge of each marker."),
 			Setting = "OutlineTransparency",
 			Min = 0,
 			Max = 1,
@@ -101,19 +289,61 @@ function Pages.build(PageRefs, Controls)
 
 	Controls.CreateSection(
 		RangePage,
-		"Reichweite",
-		"Bestimme, wie weit der Wolf-Blick nach Zielen sucht."
+		T("esp.distance", "Distance"),
+		T("esp.maxDistanceHint", "Limit visuals to nearby targets.")
 	)
-
 	Controls.CreateSlider(
 		RangePage,
-		"Maximale Distanz",
-		"Ziele ausserhalb dieses Radius werden nicht dargestellt.",
+		T("esp.maxDistance", "Maximum distance"),
+		T("esp.maxDistanceHint", "Limit visuals to nearby targets."),
 		"MaxDistance",
 		50,
 		5000,
 		0,
 		" Studs"
+	)
+
+	-- This is intentionally presentation-only until a later, separate release
+	-- supplies an Auto Aim module. It does not touch any targeting behavior.
+	Controls.CreateWelcome(
+		AutoAimPage,
+		T("autoAim.title", "Auto Aim"),
+		T("autoAim.description", "This module is reserved for a future release.")
+	)
+	Controls.CreateSection(
+		AutoAimPage,
+		T("autoAim.status", "Not available yet"),
+		T("autoAim.description", "This module is reserved for a future release.")
+	)
+
+	Controls.CreateSection(
+		SettingsPage,
+		T("settings.title", "Settings"),
+		T("settings.description", "Personalize your NEXA workspace.")
+	)
+
+	local CurrentLanguage = callMethod(I18n, { "getLanguage", "GetLanguage" }) or "en"
+	Controls.CreateSelect(
+		SettingsPage,
+		T("settings.language", "Language"),
+		T("settings.languageHint", "Choose the language used across this interface."),
+		CurrentLanguage,
+		getLanguageOptions(I18n),
+		function(LanguageCode)
+			local Saved = callMethod(I18n, { "setLanguage", "SetLanguage" }, LanguageCode)
+			if Saved == false then
+				return
+			end
+
+			if type(Options.OnLanguageChanged) == "function" then
+				Options.OnLanguageChanged(LanguageCode)
+			end
+		end
+	)
+	Controls.CreateSection(
+		SettingsPage,
+		T("settings.storage", "Storage"),
+		T("settings.storageHint", "Preferences are remembered when your executor supports local files.")
 	)
 end
 
