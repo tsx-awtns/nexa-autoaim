@@ -38,9 +38,8 @@ function Settings.new()
 		-- permanently drawing an aim overlay over their game.
 		AimShowRadius = false,
 		AimAutoShoot = false,
-		-- Adaptive lets the aim runtime use the equipped Tool's declared fire
-		-- behavior (or a game-specific controller hook). Hold and Tap remain
-		-- explicit overrides for automatic and semi-automatic weapons.
+		-- Adaptive reads optional Tool attributes when they exist. Hold and Tap
+		-- remain explicit overrides for automatic and semi-automatic weapons.
 		AimFireStyle = "Adaptive",
 		AimZoom = false,
 		AimRadius = 180,

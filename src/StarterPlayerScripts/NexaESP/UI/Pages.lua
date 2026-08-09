@@ -398,7 +398,7 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 	Controls.CreateSelect(
 		AutoAimPage,
 		T("autoAim.fireStyle", "Fire style"),
-		T("autoAim.fireStyleHint", "Adaptive uses the equipped Tool's attributes or your weapon controller. Hold keeps automatic M1 held; Tap repeats clicks for semi-auto or sniper weapons."),
+		T("autoAim.fireStyleHint", "Adaptive reads optional Tool attributes. Hold keeps automatic M1 held; Tap repeats clicks for semi-auto or sniper weapons."),
 		Settings.AimFireStyle or "Adaptive",
 		{
 			{ Value = "Adaptive", Label = T("autoAim.adaptive", "Adaptive") },

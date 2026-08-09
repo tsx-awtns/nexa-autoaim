@@ -173,8 +173,8 @@ function App.start(Import, LoadAsset, Options)
 	)
 
 	local ESP = ESPController.start(Context, SettingsState, UIPrimitives, ThirdEye, Refs)
-	-- Keep the aim-radius HUD inside the single NEXA ScreenGui tree.  Copy the
-	-- caller's own-game adapters so a language rebuild cannot mutate its table.
+	-- Keep the aim-radius HUD inside the single NEXA ScreenGui tree. Copy optional
+	-- local filters/callbacks so a language rebuild cannot mutate the caller's table.
 	local AimOptions = {}
 	if type(Options.AimAssist) == "table" then
 		for Key, Value in pairs(Options.AimAssist) do

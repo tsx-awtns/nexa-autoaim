@@ -3,8 +3,8 @@
 
 	This client module deliberately only selects a target and rotates the local
 	camera.  It never fires remotes, edits weapon state, or bypasses server-side
-	damage validation.  Auto shoot uses the equipped Tool lifecycle or an
-	explicit own-game weapon adapter, so the server remains authoritative.
+	damage validation. Auto shoot uses only the equipped Roblox Tool lifecycle:
+	Tool:Activate() starts a shot or holds M1 and Tool:Deactivate() releases it.
 
 	For games with an ally system beyond Roblox Teams, pass Options.IsAlly:
 		function(LocalPlayer, OtherPlayer, OtherCharacter) return boolean end
@@ -14,7 +14,10 @@
 
 local AimAssist = {}
 
-local ACQUISITION_INTERVAL = 1 / 45
+-- Initial acquisition is forced on the first render pass below; afterwards
+-- target selection runs once per frame.  This keeps a newly visible target
+-- from waiting for an arbitrary polling window before aiming/firing begins.
+local ACQUISITION_INTERVAL = 1 / 60
 local LOCK_RADIUS_PADDING = 1.08
 local LOCK_SWITCH_PIXELS = 12
 local LOCK_MIN_HOLD_SECONDS = 0.08
@@ -114,24 +117,15 @@ function AimAssist.start(Context, Settings, Options)
 	local LocalPlayer = Context.LocalPlayer
 	local IsAllyCallback = type(Options.IsAlly) == "function" and Options.IsAlly or nil
 	local OnTargetChanged = type(Options.OnTargetChanged) == "function" and Options.OnTargetChanged or nil
-	-- Own-game extension points. TryFire receives an intent with Action set to
-	-- "Begin" or "Pulse" and must return truthy only when it accepted that
-	-- action. StopFire, when supplied, receives the matching "End" intent.
-	-- CanUsePenetration only allows an already-equipped Tool to be activated;
-	-- it never performs a remote call or bypasses server hit/line-of-sight
-	-- validation.
-	local TryFire = type(Options.TryFire) == "function" and Options.TryFire or nil
-	local StopFire = type(Options.StopFire) == "function" and Options.StopFire or nil
-	local GetFireMode = type(Options.GetFireMode) == "function" and Options.GetFireMode or nil
-	local TryFireLifecycle = Options.TryFireLifecycle == true
-	local CanUsePenetration = type(Options.CanUsePenetration) == "function" and Options.CanUsePenetration or nil
 	local HudRoot = Options.HudRoot
 	local Alive = true
 	local RenderConnection = nil
 	local RenderBindingName = nil
 	local RenderStepBound = false
 	local InputChangedConnection = nil
-	local AcquisitionAccumulator = 0
+	-- Scan on the first rendered frame, then keep the normal capped cadence.
+	-- This prevents a visible startup delay before the first eligible target locks.
+	local AcquisitionAccumulator = ACQUISITION_INTERVAL
 	local LockedTarget = nil
 	local LockedPlayer = nil
 	local LockedAt = 0
@@ -140,8 +134,6 @@ function AimAssist.start(Context, Settings, Options)
 	local FireTool = nil
 	local FireTargetPlayer = nil
 	local FireMode = nil
-	local FireUsesAdapter = false
-	local FireAdapterHandlesEnd = false
 	local FireIsHeld = false
 	local LastFireIntent = nil
 	local ZoomCamera = nil
@@ -474,26 +466,48 @@ function AimAssist.start(Context, Settings, Options)
 		return AimPoint
 	end
 
-	local function getEquippedTool()
-		local Character = LocalPlayer and LocalPlayer.Character
-		local Tool = Character and Character:FindFirstChildOfClass("Tool")
-		return Tool and Tool.Parent == Character and Tool or nil
+	local function canActivateTool(Tool, Character)
+		if not Tool or not Character or not Tool:IsA("Tool") or not Tool:IsDescendantOf(Character) then
+			return false
+		end
+
+		local EnabledOk, IsEnabled = pcall(function()
+			return Tool.Enabled
+		end)
+		return not EnabledOk or IsEnabled ~= false
 	end
 
-	local function isAimAligned(Camera, AimPoint)
-		if not AimPoint then
-			return false
+	local function getEquippedTool()
+		local Character = LocalPlayer and LocalPlayer.Character
+		if not Character then
+			return nil
 		end
 
-		local Point, OnScreen = Camera:WorldToViewportPoint(AimPoint)
-		if not OnScreen or Point.Z <= 0 then
-			return false
+		-- Keep the currently held Tool when it is still equipped.  This avoids
+		-- bouncing between Tools in games that temporarily parent more than one
+		-- usable item to the character.
+		if canActivateTool(FireTool, Character) then
+			return FireTool
 		end
 
-		local Center = Camera.ViewportSize * 0.5
-		local PixelDistance = (Vector2.new(Point.X, Point.Y) - Center).Magnitude
-		local Tolerance = numberSetting(Settings, "AimFireTolerance", 14, 4, 64)
-		return PixelDistance <= Tolerance
+		-- Standard Roblox weapons are direct Character children.  No name,
+		-- model, Handle or weapon-specific object is required.
+		for _, Child in ipairs(Character:GetChildren()) do
+			if canActivateTool(Child, Character) then
+				return Child
+			end
+		end
+
+		-- Some own-game controllers keep their equipped Tool in a holder beneath
+		-- the Character. Treat that as a fallback without relying on its model
+		-- name or a weapon-specific firing API.
+		for _, Descendant in ipairs(Character:GetDescendants()) do
+			if canActivateTool(Descendant, Character) then
+				return Descendant
+			end
+		end
+
+		return nil
 	end
 
 	local function getAutoShootInterval(Tool)
@@ -526,14 +540,6 @@ function AimAssist.start(Context, Settings, Options)
 			return Requested
 		end
 
-		if GetFireMode then
-			local Success, Value = pcall(GetFireMode, Intent)
-			local Mode = Success and normalizeFireMode(Value) or nil
-			if Mode and Mode ~= "Adaptive" then
-				return Mode
-			end
-		end
-
 		local ToolMode = normalizeFireMode(getAttributeValue(Tool, "NexaFireMode"))
 		if ToolMode and ToolMode ~= "Adaptive" then
 			return ToolMode
@@ -546,16 +552,6 @@ function AimAssist.start(Context, Settings, Options)
 		-- Tapping is the conservative generic fallback.  Set the Tool attribute
 		-- NexaFireMode="Hold" or choose Hold M1 in the UI for automatic weapons.
 		return "Tap"
-	end
-
-	local function invokeTryFire(Intent, Action)
-		if not TryFire then
-			return false
-		end
-
-		Intent.Action = Action
-		local Success, Accepted = pcall(TryFire, Intent)
-		return Success and Accepted and true or false
 	end
 
 	stopAutoFire = function(Reason)
@@ -572,13 +568,7 @@ function AimAssist.start(Context, Settings, Options)
 		Intent.Reason = Reason or "stopped"
 		Intent.FireMode = FireMode
 
-		if FireUsesAdapter then
-			if StopFire then
-				pcall(StopFire, Intent)
-			elseif FireAdapterHandlesEnd then
-				pcall(TryFire, Intent)
-			end
-		elseif FireIsHeld then
+		if FireIsHeld then
 			pcall(function()
 				FireTool:Deactivate()
 			end)
@@ -587,8 +577,6 @@ function AimAssist.start(Context, Settings, Options)
 		FireTool = nil
 		FireTargetPlayer = nil
 		FireMode = nil
-		FireUsesAdapter = false
-		FireAdapterHandlesEnd = false
 		FireIsHeld = false
 		LastFireIntent = nil
 	end
@@ -600,23 +588,17 @@ function AimAssist.start(Context, Settings, Options)
 
 		stopAutoFire("restart")
 		Intent.FireMode = "Hold"
-		local AcceptedByAdapter = invokeTryFire(Intent, "Begin")
-		local Accepted = AcceptedByAdapter
-
-		if not Accepted then
-			-- No executor input or RemoteEvent call: Roblox's Tool lifecycle is
-			-- the safe fallback for games using standard automatic Tools.
-			Accepted = pcall(function()
-				Tool:Activate()
-			end)
-		end
+		-- Auto shoot intentionally uses only the equipped Tool's public Roblox
+		-- lifecycle.  It never waits for a weapon model, input emulator, Remote,
+		-- or game-specific fire signal.
+		local Accepted = pcall(function()
+			Tool:Activate()
+		end)
 
 		if Accepted then
 			FireTool = Tool
 			FireTargetPlayer = Intent.TargetPlayer
 			FireMode = "Hold"
-			FireUsesAdapter = AcceptedByAdapter
-			FireAdapterHandlesEnd = FireUsesAdapter and (StopFire ~= nil or TryFireLifecycle)
 			FireIsHeld = true
 			LastFireIntent = Intent
 			LastShotAt = Now
@@ -629,22 +611,20 @@ function AimAssist.start(Context, Settings, Options)
 		end
 
 		Intent.FireMode = "Tap"
-		local Accepted = invokeTryFire(Intent, "Pulse")
-		if not Accepted then
-			Accepted = pcall(function()
-				Tool:Activate()
+		local Accepted = pcall(function()
+			Tool:Activate()
+		end)
+		if Accepted then
+			-- Semi-auto controllers commonly need a short real press instead of a
+			-- same-frame defer/release.  The delay remains short enough that the
+			-- first valid target is fired immediately.
+			task.delay(0.04, function()
+				if Tool.Parent and not (FireIsHeld and FireTool == Tool) then
+					pcall(function()
+						Tool:Deactivate()
+					end)
+				end
 			end)
-			if Accepted then
-				-- Semi-auto Tools observe an actual press/release pair.  The deferred
-				-- release keeps the activation valid for the current frame.
-				task.defer(function()
-					if Tool.Parent and not FireIsHeld then
-						pcall(function()
-							Tool:Deactivate()
-						end)
-					end
-				end)
-			end
 		end
 
 		if Accepted then
@@ -653,8 +633,11 @@ function AimAssist.start(Context, Settings, Options)
 	end
 
 	local function tryAutoShoot(Candidate, Camera, AimPoint)
-		if not Candidate or not boolSetting(Settings, "AimAutoShoot") or not isAimAligned(Camera, AimPoint) then
-			stopAutoFire("not-aligned")
+		-- Fire in the same render pass in which a valid target is acquired. Camera
+		-- smoothing continues independently, so a centre-pixel check must not hold
+		-- back the equipped Tool from firing.
+		if not Candidate or not boolSetting(Settings, "AimAutoShoot") then
+			stopAutoFire("no-valid-target")
 			return
 		end
 
@@ -673,20 +656,6 @@ function AimAssist.start(Context, Settings, Options)
 		end
 
 		local Intent = makeFireIntent(Candidate, Camera, AimPoint, Tool)
-		if Candidate.RequiresPenetration then
-			-- The game may mark an equipped weapon as penetration-capable.  This
-			-- only enables the local request; its server must still decide material,
-			-- thickness, damage and line-of-sight rules for every shot.
-			local Allowed = getAttributeValue(Tool, "NexaCanPenetrate") == true
-			if CanUsePenetration then
-				local Success, Result = pcall(CanUsePenetration, Intent)
-				Allowed = Allowed or Success and Result == true
-			end
-			if not Allowed then
-				stopAutoFire("penetration-denied")
-				return
-			end
-		end
 
 		local Now = os.clock()
 		if getFireStyle(Tool, Intent) == "Hold" then
