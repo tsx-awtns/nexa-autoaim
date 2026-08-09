@@ -61,7 +61,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	})
 	Corner(ShadowNear, 29)
 
-	local Main = Create("Frame", {
+	local Main = Create("CanvasGroup", {
 		Name = "NexaWolfDeck",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -90,6 +90,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Active = false,
 		Parent = Main,
 	})
+	Corner(PanelImage, 28)
 
 	-- This translucent veil preserves readability while keeping the artwork clearly
 	-- visible behind the whole script layout.
@@ -102,12 +103,13 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Active = false,
 		Parent = Main,
 	})
+	Corner(Backdrop, 28)
 	Gradient(Backdrop, Theme.Background, Theme.Background2, 110, Theme.Peach)
 
 	local EdgeLight = Create("Frame", {
 		Name = "IridescentEdge",
-		Position = UDim2.fromOffset(1, 1),
-		Size = UDim2.new(1, -2, 0, 3),
+		Position = UDim2.fromOffset(26, 2),
+		Size = UDim2.new(1, -52, 0, 3),
 		BackgroundColor3 = Theme.Peach,
 		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
@@ -117,15 +119,30 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	Corner(EdgeLight, 28)
 	Gradient(EdgeLight, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
-	local Header = Create("Frame", {
+	local Header = Create("CanvasGroup", {
 		Name = "Chrome",
 		Size = UDim2.new(1, 0, 0, 66),
 		BackgroundColor3 = Theme.Canvas,
 		BackgroundTransparency = 0.16,
 		BorderSizePixel = 0,
 		Active = true,
+		ClipsDescendants = true,
 		Parent = Main,
 	})
+	Corner(Header, 27)
+
+	local HeaderGlow = Create("Frame", {
+		Name = "HeaderGlow",
+		Position = UDim2.fromOffset(26, 2),
+		Size = UDim2.new(1, -52, 0, 2),
+		BackgroundColor3 = Theme.Peach,
+		BackgroundTransparency = 0.34,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = Header,
+	})
+	Corner(HeaderGlow, 99)
+	Gradient(HeaderGlow, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
 	local HeaderLine = Create("Frame", {
 		Name = "ChromeDivider",
@@ -148,7 +165,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = Header,
 	})
 
-	local WolfMark = Create("Frame", {
+	local WolfMark = Create("CanvasGroup", {
 		Name = "WolfMark",
 		Size = UDim2.fromOffset(42, 42),
 		BackgroundColor3 = Theme.Purple,
@@ -169,6 +186,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Active = false,
 		Parent = WolfMark,
 	})
+	Corner(WolfMarkImage, 14)
 
 	local WolfFallback = Create("TextLabel", {
 		Name = "WolfFallback",
@@ -303,7 +321,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 	Corner(CloseButton, 10)
 	Stroke(CloseButton, Theme.Stroke, 1, 0.42)
 
-	local NavigationSurface = Create("Frame", {
+	local NavigationSurface = Create("CanvasGroup", {
 		Name = "NavigationSurface",
 		Position = UDim2.fromOffset(18, 84),
 		Size = UDim2.new(0, 138, 1, -102),
@@ -311,8 +329,20 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		BackgroundTransparency = 0.18,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
+	})
+
+	local NavigationShadow = Create("Frame", {
+		Name = "NavigationDepth",
+		Position = UDim2.fromOffset(20, 89),
+		Size = UDim2.new(0, 138, 1, -102),
+		BackgroundColor3 = Theme.Shadow,
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		Active = false,
 		Parent = Main,
 	})
+	Corner(NavigationShadow, 20)
+	NavigationSurface.Parent = Main
 	Corner(NavigationSurface, 20)
 	Stroke(NavigationSurface, Theme.Stroke, 1, 0.45)
 	Gradient(NavigationSurface, Theme.Glass, Theme.Surface2, 126)
@@ -347,7 +377,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = NavigationSurface,
 	})
 
-	local WolfStage = Create("Frame", {
+	local WolfStage = Create("CanvasGroup", {
 		Name = "WolfStage",
 		Position = UDim2.fromOffset(10, 248),
 		Size = UDim2.new(1, -20, 1, -260),
@@ -358,6 +388,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = NavigationSurface,
 	})
 	Corner(WolfStage, 15)
+	Stroke(WolfStage, Theme.Canvas, 1, 0.52)
 	Gradient(WolfStage, Theme.Peach, Theme.Lavender, 125, Theme.Purple)
 
 	local WolfStageImage = Create("ImageLabel", {
@@ -369,6 +400,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Active = false,
 		Parent = WolfStage,
 	})
+	Corner(WolfStageImage, 15)
 
 	local StageOverlay = Create("Frame", {
 		Size = UDim2.fromScale(1, 1),
@@ -378,6 +410,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Active = false,
 		Parent = WolfStage,
 	})
+	Corner(StageOverlay, 15)
 	Gradient(StageOverlay, Theme.Ink, Theme.Purple, 120)
 
 	Create("TextLabel", {
@@ -406,6 +439,18 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		Parent = WolfStage,
 	})
 
+	local ContentShadow = Create("Frame", {
+		Name = "ContentDepth",
+		Position = UDim2.fromOffset(178, 90),
+		Size = UDim2.new(1, -192, 1, -102),
+		BackgroundColor3 = Theme.Shadow,
+		BackgroundTransparency = 0.88,
+		BorderSizePixel = 0,
+		Active = false,
+		Parent = Main,
+	})
+	Corner(ContentShadow, 22)
+
 	local ContentSurface = Create("CanvasGroup", {
 		Name = "ContentSurface",
 		Position = UDim2.fromOffset(174, 84),
@@ -413,6 +458,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset)
 		BackgroundColor3 = Theme.Glass,
 		BackgroundTransparency = 0.16,
 		BorderSizePixel = 0,
+		ClipsDescendants = true,
 		Parent = Main,
 	})
 	Corner(ContentSurface, 22)
