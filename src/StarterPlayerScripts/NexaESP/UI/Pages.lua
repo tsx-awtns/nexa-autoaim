@@ -140,7 +140,10 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 	local AutoAimPage = PageRefs.AutoAim
 	local SettingsPage = PageRefs.Settings
 
-	if not (HomePage and OverviewPage and TargetsPage and EnginePage and RangePage and ThirdEyePage and AutoAimPage and SettingsPage) then
+	-- Auto Aim must remain usable if an executor briefly serves a mixed module
+	-- cache while the optional Third Eye page is updated.  Do not let a missing
+	-- optional ESP subpage abort the entire page build.
+	if not (HomePage and OverviewPage and TargetsPage and EnginePage and RangePage and AutoAimPage and SettingsPage) then
 		warn("[Nexa Wolf] UI pages were not created by the navigator.")
 		return
 	end
@@ -300,44 +303,46 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 		" Studs"
 	)
 
-	Controls.CreateSection(
-		ThirdEyePage,
-		T("thirdEye.title", "Third Eye"),
-		T("thirdEye.description", "Keep discreet peripheral cues for players outside your view.")
-	)
-	Controls.CreateToggle(
-		ThirdEyePage,
-		T("thirdEye.enabled", "Peripheral awareness"),
-		T("thirdEye.enabledHint", "Show edge cues for valid targets outside the active camera view."),
-		"ThirdEyeEnabled"
-	)
-	Controls.CreateToggleGrid(ThirdEyePage, {
-		{
-			Title = T("thirdEye.labels", "Cue labels"),
-			Description = T("thirdEye.labelsHint", "Show a compact player and distance label below each cue."),
-			Setting = "ThirdEyeShowLabels",
-		},
-		{
-			Title = T("thirdEye.pulse", "Proximity pulse"),
-			Description = T("thirdEye.pulseHint", "Make closer threats pulse faster and more brightly."),
-			Setting = "ThirdEyePulse",
-		},
-	})
-	Controls.CreateSlider(
-		ThirdEyePage,
-		T("thirdEye.range", "Awareness range"),
-		T("thirdEye.rangeHint", "Limit peripheral cues to nearby valid targets."),
-		"ThirdEyeMaxDistance",
-		50,
-		2500,
-		0,
-		" Studs"
-	)
-	Controls.CreateSection(
-		ThirdEyePage,
-		T("thirdEye.filters", "Target filters"),
-		T("thirdEye.filtersHint", "Third Eye follows the enemy and team filters from the Targets tab.")
-	)
+	if ThirdEyePage then
+		Controls.CreateSection(
+			ThirdEyePage,
+			T("thirdEye.title", "Third Eye"),
+			T("thirdEye.description", "Keep discreet peripheral cues for players outside your view.")
+		)
+		Controls.CreateToggle(
+			ThirdEyePage,
+			T("thirdEye.enabled", "Peripheral awareness"),
+			T("thirdEye.enabledHint", "Show edge cues for valid targets outside the active camera view."),
+			"ThirdEyeEnabled"
+		)
+		Controls.CreateToggleGrid(ThirdEyePage, {
+			{
+				Title = T("thirdEye.labels", "Cue labels"),
+				Description = T("thirdEye.labelsHint", "Show a compact player and distance label below each cue."),
+				Setting = "ThirdEyeShowLabels",
+			},
+			{
+				Title = T("thirdEye.pulse", "Proximity pulse"),
+				Description = T("thirdEye.pulseHint", "Make closer threats pulse faster and more brightly."),
+				Setting = "ThirdEyePulse",
+			},
+		})
+		Controls.CreateSlider(
+			ThirdEyePage,
+			T("thirdEye.range", "Awareness range"),
+			T("thirdEye.rangeHint", "Limit peripheral cues to nearby valid targets."),
+			"ThirdEyeMaxDistance",
+			50,
+			2500,
+			0,
+			" Studs"
+		)
+		Controls.CreateSection(
+			ThirdEyePage,
+			T("thirdEye.filters", "Target filters"),
+			T("thirdEye.filtersHint", "Third Eye follows the enemy and team filters from the Targets tab.")
+		)
+	end
 
 	-- Aim Assist deliberately owns only local camera guidance.  The runtime
 	-- module evaluates these values live, while equipped tools and the game

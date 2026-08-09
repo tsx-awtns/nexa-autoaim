@@ -27,12 +27,11 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 		MainIconPart = 15,
 		MainText = 14,
 		EspRail = 20,
-		EspIdle = 21,
+		EspRailBackdrop = 21,
 		EspPill = 22,
 		EspButton = 23,
 		EspIconSlot = 24,
 		EspIcon = 25,
-		EspText = 25,
 	}
 
 	-- ScreenGui uses sibling-based Z ordering. Keep each interactive rail on a
@@ -42,6 +41,11 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	TabRail.ZIndex = Layer.MainRail
 	SubTabRail.Active = true
 	SubTabRail.ZIndex = Layer.EspRail
+	-- Shell used to provide a nearly-white CanvasGroup background here.  With
+	-- transparent TextButtons above it the rail could look like an empty spacer
+	-- on bright themes.  Navigation owns the rail chrome instead, so every
+	-- visible pixel is part of an actual tab state.
+	SubTabRail.BackgroundTransparency = 1
 
 	local MainInfo = {
 		Home = {
@@ -337,10 +341,25 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	Stroke(MainActivePill, Theme.Canvas, 1, 0.55)
 	Gradient(MainActivePill, Theme.Peach, Theme.Lavender, 0, Theme.Purple)
 
+	local EspRailBackdrop = Create("Frame", {
+		Name = "EspSubTabBackdrop",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Theme.Surface2,
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = Layer.EspRailBackdrop,
+		Parent = SubTabRail,
+	})
+	Corner(EspRailBackdrop, 10)
+	Stroke(EspRailBackdrop, Theme.StrokeSoft, 1, 0.22)
+	Gradient(EspRailBackdrop, Theme.Surface2, Theme.Lavender, 0, Theme.Peach)
+
 	local EspActivePill = Create("Frame", {
 		Name = "EspActiveTab",
-		Position = UDim2.fromOffset(3, 3),
-		Size = UDim2.new(1 / #EspTabOrder, -6, 1, -6),
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.new(1 / #EspTabOrder, -4, 1, -4),
 		BackgroundColor3 = Theme.Purple,
 		BorderSizePixel = 0,
 		Active = false,
@@ -372,16 +391,14 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	local function RefreshEspButtons(Name)
 		for ButtonName, Data in pairs(EspButtons) do
 			local Active = ButtonName == Name
-			Tween(Data.Title, 0.15, {
+			Tween(Data.Button, 0.15, {
 				TextColor3 = Active and Theme.Canvas or Theme.Text,
-			})
-			Tween(Data.IdleSurface, 0.15, {
 				BackgroundColor3 = Theme.Surface,
-				BackgroundTransparency = Active and 1 or 0.72,
+				BackgroundTransparency = Active and 1 or 0.35,
 			})
-			Tween(Data.IdleStroke, 0.15, {
+			Tween(Data.Stroke, 0.15, {
 				Color = Active and Theme.PurpleLight or Theme.StrokeSoft,
-				Transparency = Active and 1 or 0.62,
+				Transparency = Active and 1 or 0.36,
 			})
 			Tween(Data.IconSlot, 0.15, {
 				BackgroundColor3 = Active and Theme.Canvas or Theme.Lavender,
@@ -393,7 +410,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 
 		local TabCount = #EspTabOrder
 		Tween(EspActivePill, 0.22, {
-			Position = UDim2.new((EspButtons[Name].Index - 1) / TabCount, 3, 0, 3),
+			Position = UDim2.new((EspButtons[Name].Index - 1) / TabCount, 2, 0, 2),
 		}, Enum.EasingStyle.Quint)
 	end
 
@@ -520,7 +537,7 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 	local function CreateEspIcon(Parent, Name)
 		local Icon = Create("Frame", {
 			Name = Name .. "SubIcon",
-			Position = UDim2.new(0.5, -30, 0.5, -5),
+			Position = UDim2.new(0.5, -35, 0.5, -5),
 			Size = UDim2.fromOffset(10, 10),
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -595,39 +612,13 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 
 	local function CreateEspButton(Name, Index)
 		local TabCount = #EspTabOrder
-		local IdleSurface = Create("Frame", {
-			Name = Name .. "SubTabSurface",
-			Position = UDim2.new((Index - 1) / TabCount, 3, 0, 3),
-			Size = UDim2.new(1 / TabCount, -6, 1, -6),
-			BackgroundColor3 = Theme.Surface,
-			BackgroundTransparency = 0.72,
-			BorderSizePixel = 0,
-			Active = false,
-			ZIndex = Layer.EspIdle,
-			Parent = SubTabRail,
-		})
-		Corner(IdleSurface, 8)
-		local IdleStroke = Stroke(IdleSurface, Theme.StrokeSoft, 1, 0.62)
-
 		local Button = Create("TextButton", {
 			Name = Name,
-			Position = UDim2.new((Index - 1) / TabCount, 0, 0, 0),
-			Size = UDim2.new(1 / TabCount, 0, 1, 0),
-			BackgroundTransparency = 1,
+			Position = UDim2.new((Index - 1) / TabCount, 2, 0, 2),
+			Size = UDim2.new(1 / TabCount, -4, 1, -4),
+			BackgroundColor3 = Theme.Surface,
+			BackgroundTransparency = 0.35,
 			BorderSizePixel = 0,
-			Text = "",
-			AutoButtonColor = false,
-			Active = true,
-			Selectable = true,
-			Visible = true,
-			ZIndex = Layer.EspButton,
-			Parent = SubTabRail,
-		})
-
-		local Title = Create("TextLabel", {
-			Position = UDim2.new(0.5, -16, 0, 0),
-			Size = UDim2.new(0.5, 12, 1, 0),
-			BackgroundTransparency = 1,
 			Text = Name == "Overview" and T("esp.overview", "Overview")
 				or Name == "Targets" and T("esp.targets", "Targets")
 				or Name == "Engine" and T("nav.engine", "Engine")
@@ -636,16 +627,22 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 			TextColor3 = Theme.Text,
 			TextSize = 8,
 			Font = Enum.Font.GothamBold,
-			TextXAlignment = Enum.TextXAlignment.Left,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-			Active = false,
-			ZIndex = Layer.EspText,
-			Parent = Button,
+			AutoButtonColor = false,
+			Active = true,
+			Selectable = true,
+			Visible = true,
+			ZIndex = Layer.EspButton,
+			Parent = SubTabRail,
 		})
+		Corner(Button, 8)
+		local ButtonStroke = Stroke(Button, Theme.StrokeSoft, 1, 0.36)
 		local IconSlot = Create("Frame", {
 			Name = Name .. "SubIconSlot",
-			Position = UDim2.new(0.5, -35, 0.5, -7),
-			Size = UDim2.fromOffset(14, 14),
+			Position = UDim2.new(0.5, -37, 0.5, -7),
+			Size = UDim2.fromOffset(13, 13),
 			BackgroundColor3 = Theme.Lavender,
 			BackgroundTransparency = 0.42,
 			BorderSizePixel = 0,
@@ -666,13 +663,13 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 				return
 			end
 
-			Tween(IdleSurface, 0.14, {
+			Tween(Button, 0.14, {
 				BackgroundColor3 = Theme.Lavender,
-				BackgroundTransparency = 0.28,
+				BackgroundTransparency = 0.08,
 			})
-			Tween(IdleStroke, 0.14, {
+			Tween(ButtonStroke, 0.14, {
 				Color = Theme.PurpleLight,
-				Transparency = 0.12,
+				Transparency = 0.04,
 			})
 			Tween(IconSlot, 0.14, {
 				BackgroundColor3 = Theme.Canvas,
@@ -686,13 +683,13 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 				return
 			end
 
-			Tween(IdleSurface, 0.14, {
+			Tween(Button, 0.14, {
 				BackgroundColor3 = Theme.Surface,
-				BackgroundTransparency = 0.72,
+				BackgroundTransparency = 0.35,
 			})
-			Tween(IdleStroke, 0.14, {
+			Tween(ButtonStroke, 0.14, {
 				Color = Theme.StrokeSoft,
-				Transparency = 0.62,
+				Transparency = 0.36,
 			})
 			Tween(IconSlot, 0.14, {
 				BackgroundColor3 = Theme.Lavender,
@@ -715,9 +712,8 @@ function Navigator.create(Refs, Theme, Primitives, I18n)
 
 		EspButtons[Name] = {
 			Index = Index,
-			Title = Title,
-			IdleSurface = IdleSurface,
-			IdleStroke = IdleStroke,
+			Button = Button,
+			Stroke = ButtonStroke,
 			IconSlot = IconSlot,
 			Icon = Icon,
 			Scale = ButtonScale,
