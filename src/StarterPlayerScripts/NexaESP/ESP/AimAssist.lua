@@ -3,11 +3,12 @@
 
 	This client module deliberately only selects a target and rotates the local
 	camera.  It never fires remotes, edits weapon state, or bypasses server-side
-	damage validation. Auto shoot simulates the player's own mouse click through
-	the engine (VirtualInputManager, then VirtualUser), which is what most weapon
-	scripts actually listen to (Mouse.Button1Down, UserInputService input,
-	Tool.Activated). Tool:Activate()/Tool:Deactivate() remain as a fallback for
-	executors where click simulation is unavailable.
+	damage validation. Auto shoot simulates the player's own firing input through
+	the engine: mouse clicks (VirtualInputManager, then VirtualUser) on desktop
+	and touch input (VirtualInputManager touch events) on phones, which is what
+	most weapon scripts actually listen to (Mouse.Button1Down, UserInputService
+	input, TouchInput, Tool.Activated). Tool:Activate()/Tool:Deactivate() remain
+	as a fallback for executors where input simulation is unavailable.
 
 	For games with an ally system beyond Roblox Teams, pass Options.IsAlly:
 		function(LocalPlayer, OtherPlayer, OtherCharacter) return boolean end
@@ -132,6 +133,22 @@ local function getClickPosition(Camera)
 	return 0, 0
 end
 
+local function isTouchDevice()
+	local UserInputService = getService("UserInputService")
+	if not UserInputService then
+		return false
+	end
+
+	local Ok, TouchEnabled, MouseEnabled = pcall(function()
+		return UserInputService.TouchEnabled, UserInputService.MouseEnabled
+	end)
+	if not Ok then
+		return false
+	end
+
+	return TouchEnabled == true and MouseEnabled ~= true
+end
+
 -- Simulating the real M1 button is the only way to reach weapon scripts that
 -- listen for mouse input instead of the Tool API.  VirtualInputManager is the
 -- modern path; VirtualUser is the legacy fallback used by most executors.
@@ -184,6 +201,60 @@ local function mouseButtonUp()
 	end
 
 	return false
+end
+
+-- Phones have no mouse button.  Weapons on mobile listen for touch input, so
+-- auto shoot simulates a real touch instead of a mouse click there.
+local function touchButtonDown(ClickX, ClickY)
+	local Manager = getService("VirtualInputManager")
+	if Manager and type(Manager.SendTouchEvent) == "function" then
+		local Ok = pcall(function()
+			Manager:SendTouchEvent(ClickX, ClickY, 0, Enum.InputState.Begin, game, 0)
+		end)
+		if Ok then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function touchButtonUp()
+	local Manager = getService("VirtualInputManager")
+	if Manager and type(Manager.SendTouchEvent) == "function" then
+		local Ok = pcall(function()
+			Manager:SendTouchEvent(0, 0, 0, Enum.InputState.End, game, 0)
+		end)
+		if Ok then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function fireButtonDown(ClickX, ClickY)
+	if isTouchDevice() then
+		if touchButtonDown(ClickX, ClickY) then
+			return true
+		end
+
+		return mouseButtonDown(ClickX, ClickY)
+	end
+
+	return mouseButtonDown(ClickX, ClickY)
+end
+
+local function fireButtonUp()
+	if isTouchDevice() then
+		if touchButtonUp() then
+			return true
+		end
+
+		return mouseButtonUp()
+	end
+
+	return mouseButtonUp()
 end
 
 function AimAssist.start(Context, Settings, Options)
@@ -632,6 +703,94 @@ function AimAssist.start(Context, Settings, Options)
 		return nil
 	end
 
+	local FireButtonCandidate = nil
+	local FireButtonCheckedAt = 0
+	local FIRE_BUTTON_REFRESH_INTERVAL = 2.5
+	local FIRE_BUTTON_NAME_PATTERNS = { "fire", "shoot", "attack", "m1", "btnfire", "fires", "shooting" }
+
+	local function matchesFireButtonName(Name)
+		if type(Name) ~= "string" then
+			return false
+		end
+
+		local Lower = string.lower(Name)
+		for _, Pattern in ipairs(FIRE_BUTTON_NAME_PATTERNS) do
+			if Lower:find(Pattern, 1, true) then
+				return true
+			end
+		end
+
+		return false
+	end
+
+	local function findFireButton(Parent, Excluded, Depth)
+		Depth = (Depth or 0) + 1
+		if Depth > 5 then
+			return nil
+		end
+
+		for _, Child in ipairs(Parent:GetChildren()) do
+			if Child == Excluded or Excluded and Child:IsDescendantOf(Excluded) then
+				continue
+			end
+
+			local GuiOk, IsGuiObject = pcall(function()
+				return Child:IsA("GuiObject")
+			end)
+			if GuiOk and IsGuiObject then
+				local VisibleOk, IsVisible = pcall(function()
+					return Child.Visible
+				end)
+				if VisibleOk and IsVisible and Child:IsA("GuiButton") and matchesFireButtonName(Child.Name) then
+					local SizeOk, AbsolutePosition, AbsoluteSize = pcall(function()
+						return Child.AbsolutePosition, Child.AbsoluteSize
+					end)
+					if SizeOk and AbsoluteSize.X > 24 and AbsoluteSize.Y > 24 then
+						return Child
+					end
+				end
+			end
+
+			local Found = findFireButton(Child, Excluded, Depth)
+			if Found then
+				return Found
+			end
+		end
+
+		return nil
+	end
+
+	local function getFirePosition(Camera)
+		if not isTouchDevice() then
+			return getClickPosition(Camera)
+		end
+
+		-- Mobile weapons often use a dedicated fire button instead of firing
+		-- anywhere on the screen.  Tapping that button's center is much more
+		-- reliable than a blind screen-centre touch.
+		if LocalPlayer then
+			local Now = os.clock()
+			if Now - FireButtonCheckedAt >= FIRE_BUTTON_REFRESH_INTERVAL then
+				FireButtonCheckedAt = Now
+				local Ok, PlayerGui = pcall(function()
+					return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+				end)
+				FireButtonCandidate = Ok and PlayerGui and findFireButton(PlayerGui, HudRoot, 0) or nil
+			end
+
+			if FireButtonCandidate and FireButtonCandidate.Parent then
+				local Ok, Position, Size = pcall(function()
+					return FireButtonCandidate.AbsolutePosition, FireButtonCandidate.AbsoluteSize
+				end)
+				if Ok then
+					return Position.X + Size.X * 0.5, Position.Y + Size.Y * 0.5
+				end
+			end
+		end
+
+		return getClickPosition(Camera)
+	end
+
 	local function getAutoShootInterval(Tool)
 		local Configured = tonumber(Settings.AimAutoShootInterval)
 		if Configured == nil then
@@ -684,10 +843,35 @@ function AimAssist.start(Context, Settings, Options)
 		return "Tap"
 	end
 
-	-- Press the input layer once.  Returns "Click" when the engine mouse button
-	-- was simulated, "Tool" when only the Tool API was available, or nil when
-	-- neither path works.
+	-- Press the input layer once.  Returns "Touch" or "Click" when the engine
+	-- input was simulated, "Tool" when only the Tool API was available, or nil
+	-- when neither path works.
 	local function beginInput(Tool, ClickX, ClickY)
+		if isTouchDevice() then
+			if touchButtonDown(ClickX, ClickY) then
+				-- On phones the engine fire button reaches Tools through Activate
+				-- too, so a ready Tool is asserted as well for games that listen
+				-- to the Tool API instead of raw touch input.
+				if Tool then
+					pcall(function()
+						Tool:Activate()
+					end)
+				end
+				return "Touch"
+			end
+
+			if Tool then
+				local Accepted = pcall(function()
+					Tool:Activate()
+				end)
+				if Accepted then
+					return "Tool"
+				end
+			end
+
+			return nil
+		end
+
 		if mouseButtonDown(ClickX, ClickY) then
 			return "Click"
 		end
@@ -720,7 +904,7 @@ function AimAssist.start(Context, Settings, Options)
 
 		if FireIsHeld then
 			if FireInputMode ~= "Tool" then
-				mouseButtonUp()
+				fireButtonUp()
 			end
 			if FireTool then
 				pcall(function()
@@ -744,7 +928,7 @@ function AimAssist.start(Context, Settings, Options)
 
 		stopAutoFire("restart")
 		Intent.FireMode = "Hold"
-		local ClickX, ClickY = getClickPosition(Intent.Camera)
+		local ClickX, ClickY = getFirePosition(Intent.Camera)
 		local InputMode = beginInput(Tool, ClickX, ClickY)
 		if not InputMode then
 			return
@@ -772,7 +956,7 @@ function AimAssist.start(Context, Settings, Options)
 		end
 
 		Intent.FireMode = "Tap"
-		local ClickX, ClickY = getClickPosition(Intent.Camera)
+		local ClickX, ClickY = getFirePosition(Intent.Camera)
 		local InputMode = beginInput(Tool, ClickX, ClickY)
 		if InputMode then
 			-- Semi-auto controllers commonly need a short real press instead of a
@@ -780,8 +964,8 @@ function AimAssist.start(Context, Settings, Options)
 			-- first valid target is fired immediately.
 			task.spawn(function()
 				task.wait(0.04)
-				if InputMode ~= "Tool" and not (FireIsHeld and FireInputMode == "Click") then
-					mouseButtonUp()
+				if InputMode ~= "Tool" and not (FireIsHeld and FireInputMode ~= "Tool") then
+					fireButtonUp()
 				end
 				if Tool and not (FireIsHeld and FireTool == Tool) then
 					pcall(function()

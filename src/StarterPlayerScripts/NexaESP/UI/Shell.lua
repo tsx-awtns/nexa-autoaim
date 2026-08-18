@@ -8,6 +8,7 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 	local Tween = Primitives.Tween
 	local Scale = Primitives.Scale
 	local RunService = Context.RunService
+	local UserInputService = Context.UserInputService
 	local ContentProvider = game:GetService("ContentProvider")
 
 	local function T(Key, Fallback, Parameters)
@@ -77,6 +78,10 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		MaxSize = Vector2.new(780, 470),
 		Parent = Main,
 	})
+
+	-- Touch screens get the whole deck auto-scaled to fit the viewport.  The
+	-- entrance animation keeps its own scale on WindowStack, so both multiply.
+	local FitScale = Scale(Main, 1)
 
 	local PanelImage = Create("ImageLabel", {
 		Name = "WolfPanelArtwork",
@@ -1368,10 +1373,62 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		T("loader.hintControls", "Preparing responsive controls."),
 	}
 
+	-- Mobile layout: phones and tablets have no mouse and a much smaller
+	-- viewport, so the fixed 804x494 deck is shrunk to stay fully usable.
+	local REFERENCE_WINDOW_SIZE = Vector2.new(804, 494)
+	local IsTouchDevice = false
+	local FitConnection = nil
+	local CurrentFitScale = 1
+
+	do
+		local Ok, TouchEnabled, MouseEnabled = pcall(function()
+			return UserInputService and UserInputService.TouchEnabled, UserInputService and UserInputService.MouseEnabled
+		end)
+		IsTouchDevice = Ok and TouchEnabled == true and MouseEnabled ~= true
+	end
+
+	local function getFitScale()
+		if not IsTouchDevice then
+			return 1
+		end
+
+		local Camera = workspace.CurrentCamera
+		if not Camera then
+			return CurrentFitScale
+		end
+
+		local ViewportSize = Camera.ViewportSize
+		if not ViewportSize or ViewportSize.X <= 0 or ViewportSize.Y <= 0 then
+			return CurrentFitScale
+		end
+
+		local WidthFit = (ViewportSize.X - 24) / REFERENCE_WINDOW_SIZE.X
+		local HeightFit = (ViewportSize.Y - 24) / REFERENCE_WINDOW_SIZE.Y
+		return math.clamp(math.min(WidthFit, HeightFit), 0.25, 1)
+	end
+
+	local function ApplyFitScale()
+		local NextFit = getFitScale()
+		if NextFit == CurrentFitScale then
+			return
+		end
+
+		CurrentFitScale = NextFit
+		FitScale.Scale = NextFit
+		if LoadingOverlay.Parent then
+			LoadingScale.Scale = 0.96 * NextFit
+		end
+	end
+
+	if RunService and RunService.RenderStepped then
+		FitConnection = RunService.RenderStepped:Connect(ApplyFitScale)
+	end
+	ApplyFitScale()
+
 	task.defer(function()
 		if not Destroyed then
 			Tween(LoadingScale, 0.36, {
-				Scale = 1,
+				Scale = CurrentFitScale,
 			}, Enum.EasingStyle.Back)
 		end
 	end)
@@ -1445,6 +1502,10 @@ function Shell.create(Context, Theme, Primitives, LoadAsset, I18n)
 		end
 
 		Destroyed = true
+		if FitConnection then
+			FitConnection:Disconnect()
+			FitConnection = nil
+		end
 		DestroyLoading()
 
 		if ScreenGui.Parent then
