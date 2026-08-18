@@ -416,7 +416,7 @@ function Pages.build(PageRefs, Controls, Navigation, I18n, Preferences, Context,
 	Controls.CreateToggleGrid(AutoAimPage, {
 		{
 			Title = T("autoAim.autoShoot", "Auto shoot"),
-			Description = T("autoAim.autoShootHint", "Activates only your equipped Tool while locked."),
+			Description = T("autoAim.autoShootHint", "Simulates your mouse click so any equipped weapon fires while locked."),
 			Setting = "AimAutoShoot",
 		},
 		{

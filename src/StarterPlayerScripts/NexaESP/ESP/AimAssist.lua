@@ -3,8 +3,11 @@
 
 	This client module deliberately only selects a target and rotates the local
 	camera.  It never fires remotes, edits weapon state, or bypasses server-side
-	damage validation. Auto shoot uses only the equipped Roblox Tool lifecycle:
-	Tool:Activate() starts a shot or holds M1 and Tool:Deactivate() releases it.
+	damage validation. Auto shoot simulates the player's own mouse click through
+	the engine (VirtualInputManager, then VirtualUser), which is what most weapon
+	scripts actually listen to (Mouse.Button1Down, UserInputService input,
+	Tool.Activated). Tool:Activate()/Tool:Deactivate() remain as a fallback for
+	executors where click simulation is unavailable.
 
 	For games with an ally system beyond Roblox Teams, pass Options.IsAlly:
 		function(LocalPlayer, OtherPlayer, OtherCharacter) return boolean end
@@ -105,6 +108,84 @@ local function normalizeFireMode(Value)
 	return nil
 end
 
+local ServiceCache = {}
+
+local function getService(Name)
+	local Cached = ServiceCache[Name]
+	if Cached ~= nil then
+		return Cached == false and nil or Cached
+	end
+
+	local Ok, Service = pcall(function()
+		return game:GetService(Name)
+	end)
+	ServiceCache[Name] = Ok and Service or false
+	return Ok and Service or nil
+end
+
+local function getClickPosition(Camera)
+	local ViewportSize = Camera and Camera.ViewportSize
+	if ViewportSize then
+		return ViewportSize.X * 0.5, ViewportSize.Y * 0.5
+	end
+
+	return 0, 0
+end
+
+-- Simulating the real M1 button is the only way to reach weapon scripts that
+-- listen for mouse input instead of the Tool API.  VirtualInputManager is the
+-- modern path; VirtualUser is the legacy fallback used by most executors.
+local function mouseButtonDown(ClickX, ClickY)
+	ClickX = ClickX or 0
+	ClickY = ClickY or 0
+
+	local Manager = getService("VirtualInputManager")
+	if Manager and type(Manager.SendMouseButtonEvent) == "function" then
+		local Ok = pcall(function()
+			Manager:SendMouseButtonEvent(ClickX, ClickY, 0, true, game, 0)
+		end)
+		if Ok then
+			return true
+		end
+	end
+
+	local VirtualUser = getService("VirtualUser")
+	if VirtualUser and type(VirtualUser.Button1Down) == "function" then
+		local Ok = pcall(function()
+			VirtualUser:Button1Down(Vector3.new(ClickX, ClickY, 0))
+		end)
+		if Ok then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function mouseButtonUp()
+	local Manager = getService("VirtualInputManager")
+	if Manager and type(Manager.SendMouseButtonEvent) == "function" then
+		local Ok = pcall(function()
+			Manager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+		end)
+		if Ok then
+			return true
+		end
+	end
+
+	local VirtualUser = getService("VirtualUser")
+	if VirtualUser and type(VirtualUser.Button1Up) == "function" then
+		local Ok = pcall(function()
+			VirtualUser:Button1Up(Vector3.new(0, 0, 0))
+		end)
+		if Ok then
+			return true
+		end
+	end
+
+	return false
+end
+
 function AimAssist.start(Context, Settings, Options)
 	assert(type(Context) == "table", "AimAssist.start requires a runtime context.")
 	assert(type(Settings) == "table", "AimAssist.start requires a settings table.")
@@ -135,6 +216,7 @@ function AimAssist.start(Context, Settings, Options)
 	local FireTargetPlayer = nil
 	local FireMode = nil
 	local FireIsHeld = false
+	local FireInputMode = nil
 	local LastFireIntent = nil
 	local ZoomCamera = nil
 	local OriginalFieldOfView = nil
@@ -466,9 +548,27 @@ function AimAssist.start(Context, Settings, Options)
 		return AimPoint
 	end
 
-	local function canActivateTool(Tool, Character)
-		if not Tool or not Character or not Tool:IsA("Tool") or not Tool:IsDescendantOf(Character) then
+	local function canActivateTool(Tool)
+		if not Tool then
 			return false
+		end
+
+		local TypeOk, IsTool = pcall(function()
+			return Tool:IsA("Tool")
+		end)
+		if not TypeOk or not IsTool then
+			return false
+		end
+
+		local EnabledOk, IsEnabled = pcall(function()
+			return Tool.Enabled
+		end)
+		return not EnabledOk or IsEnabled ~= false
+	end
+
+	local function isToolReady(Tool)
+		if not Tool then
+			return true
 		end
 
 		local EnabledOk, IsEnabled = pcall(function()
@@ -479,31 +579,53 @@ function AimAssist.start(Context, Settings, Options)
 
 	local function getEquippedTool()
 		local Character = LocalPlayer and LocalPlayer.Character
-		if not Character then
-			return nil
+		local Backpack = LocalPlayer and LocalPlayer:FindFirstChildOfClass("Backpack")
+
+		local function isEquippedContainer(Tool)
+			if not Tool then
+				return false
+			end
+
+			local Ok, Parent = pcall(function()
+				return Tool.Parent
+			end)
+			return Ok and (Parent == Character or Parent == Backpack)
 		end
 
 		-- Keep the currently held Tool when it is still equipped.  This avoids
 		-- bouncing between Tools in games that temporarily parent more than one
 		-- usable item to the character.
-		if canActivateTool(FireTool, Character) then
+		if isEquippedContainer(FireTool) and canActivateTool(FireTool) then
 			return FireTool
 		end
 
-		-- Standard Roblox weapons are direct Character children.  No name,
-		-- model, Handle or weapon-specific object is required.
-		for _, Child in ipairs(Character:GetChildren()) do
-			if canActivateTool(Child, Character) then
-				return Child
+		if Character then
+			-- Standard Roblox weapons are direct Character children.  No name,
+			-- model, Handle or weapon-specific object is required.
+			for _, Child in ipairs(Character:GetChildren()) do
+				if canActivateTool(Child) then
+					return Child
+				end
+			end
+
+			-- Some own-game controllers keep their equipped Tool in a holder
+			-- beneath the Character. Treat that as a fallback without relying on
+			-- its model name or a weapon-specific firing API.
+			for _, Descendant in ipairs(Character:GetDescendants()) do
+				if canActivateTool(Descendant) then
+					return Descendant
+				end
 			end
 		end
 
-		-- Some own-game controllers keep their equipped Tool in a holder beneath
-		-- the Character. Treat that as a fallback without relying on its model
-		-- name or a weapon-specific firing API.
-		for _, Descendant in ipairs(Character:GetDescendants()) do
-			if canActivateTool(Descendant, Character) then
-				return Descendant
+		-- Many games keep the weapon Tool in the Backpack and fire it from a
+		-- separate client script.  Clicks work without it, but this supplies the
+		-- fire-mode hints and the Tool API fallback for those games too.
+		if Backpack then
+			for _, Child in ipairs(Backpack:GetChildren()) do
+				if canActivateTool(Child) then
+					return Child
+				end
 			end
 		end
 
@@ -549,13 +671,41 @@ function AimAssist.start(Context, Settings, Options)
 			return "Hold"
 		end
 
-		-- Tapping is the conservative generic fallback.  Set the Tool attribute
-		-- NexaFireMode="Hold" or choose Hold M1 in the UI for automatic weapons.
+		-- Without a Tool there is no weapon attribute to read.  Holding M1 is the
+		-- most universal behavior for custom weapon systems; the UI can switch
+		-- these games to Tap for semi-auto or sniper weapons.
+		if not Tool then
+			return "Hold"
+		end
+
+		-- Tapping is the conservative generic fallback for Tools.  Set the Tool
+		-- attribute NexaFireMode="Hold" or choose Hold M1 in the UI for automatic
+		-- weapons.
 		return "Tap"
 	end
 
+	-- Press the input layer once.  Returns "Click" when the engine mouse button
+	-- was simulated, "Tool" when only the Tool API was available, or nil when
+	-- neither path works.
+	local function beginInput(Tool, ClickX, ClickY)
+		if mouseButtonDown(ClickX, ClickY) then
+			return "Click"
+		end
+
+		if Tool then
+			local Accepted = pcall(function()
+				Tool:Activate()
+			end)
+			if Accepted then
+				return "Tool"
+			end
+		end
+
+		return nil
+	end
+
 	stopAutoFire = function(Reason)
-		if not FireTool then
+		if not FireIsHeld and not FireTool then
 			return
 		end
 
@@ -569,15 +719,21 @@ function AimAssist.start(Context, Settings, Options)
 		Intent.FireMode = FireMode
 
 		if FireIsHeld then
-			pcall(function()
-				FireTool:Deactivate()
-			end)
+			if FireInputMode ~= "Tool" then
+				mouseButtonUp()
+			end
+			if FireTool then
+				pcall(function()
+					FireTool:Deactivate()
+				end)
+			end
 		end
 
 		FireTool = nil
 		FireTargetPlayer = nil
 		FireMode = nil
 		FireIsHeld = false
+		FireInputMode = nil
 		LastFireIntent = nil
 	end
 
@@ -588,21 +744,22 @@ function AimAssist.start(Context, Settings, Options)
 
 		stopAutoFire("restart")
 		Intent.FireMode = "Hold"
-		-- Auto shoot intentionally uses only the equipped Tool's public Roblox
-		-- lifecycle.  It never waits for a weapon model, input emulator, Remote,
-		-- or game-specific fire signal.
-		local Accepted = pcall(function()
-			Tool:Activate()
-		end)
-
-		if Accepted then
-			FireTool = Tool
-			FireTargetPlayer = Intent.TargetPlayer
-			FireMode = "Hold"
-			FireIsHeld = true
-			LastFireIntent = Intent
-			LastShotAt = Now
+		local ClickX, ClickY = getClickPosition(Intent.Camera)
+		local InputMode = beginInput(Tool, ClickX, ClickY)
+		if not InputMode then
+			return
 		end
+
+		-- Auto shoot intentionally uses only the engine's own input pipeline.  It
+		-- never waits for a weapon model, input emulator, Remote, or
+		-- game-specific fire signal.
+		FireTool = Tool
+		FireTargetPlayer = Intent.TargetPlayer
+		FireMode = "Hold"
+		FireIsHeld = true
+		FireInputMode = InputMode
+		LastFireIntent = Intent
+		LastShotAt = Now
 	end
 
 	local function fireTap(Tool, Intent, Now)
@@ -610,56 +767,82 @@ function AimAssist.start(Context, Settings, Options)
 			return
 		end
 
+		if Tool and not isToolReady(Tool) then
+			return
+		end
+
 		Intent.FireMode = "Tap"
-		local Accepted = pcall(function()
-			Tool:Activate()
-		end)
-		if Accepted then
+		local ClickX, ClickY = getClickPosition(Intent.Camera)
+		local InputMode = beginInput(Tool, ClickX, ClickY)
+		if InputMode then
 			-- Semi-auto controllers commonly need a short real press instead of a
 			-- same-frame defer/release.  The delay remains short enough that the
 			-- first valid target is fired immediately.
-			task.delay(0.04, function()
-				if Tool.Parent and not (FireIsHeld and FireTool == Tool) then
+			task.spawn(function()
+				task.wait(0.04)
+				if InputMode ~= "Tool" and not (FireIsHeld and FireInputMode == "Click") then
+					mouseButtonUp()
+				end
+				if Tool and not (FireIsHeld and FireTool == Tool) then
 					pcall(function()
 						Tool:Deactivate()
 					end)
 				end
 			end)
-		end
-
-		if Accepted then
 			LastShotAt = Now
 		end
+	end
+
+	local function hasFocusedTextBox()
+		if UserInputService and type(UserInputService.GetFocusedTextBox) == "function" then
+			local Success, FocusedTextBox = pcall(function()
+				return UserInputService:GetFocusedTextBox()
+			end)
+			if Success and FocusedTextBox then
+				return true
+			end
+		end
+
+		return false
 	end
 
 	local function tryAutoShoot(Candidate, Camera, AimPoint)
 		-- Fire in the same render pass in which a valid target is acquired. Camera
 		-- smoothing continues independently, so a centre-pixel check must not hold
-		-- back the equipped Tool from firing.
+		-- back the equipped weapon from firing.
 		if not Candidate or not boolSetting(Settings, "AimAutoShoot") then
 			stopAutoFire("no-valid-target")
 			return
 		end
 
+		-- Never fire while the player is typing in a text field.
+		if hasFocusedTextBox() then
+			stopAutoFire("text-input")
+			return
+		end
+
 		local Tool = getEquippedTool()
-		if not Tool then
-			stopAutoFire("no-tool")
-			return
-		end
-
-		local EnabledOk, IsEnabled = pcall(function()
-			return Tool.Enabled
-		end)
-		if EnabledOk and IsEnabled == false then
-			stopAutoFire("tool-disabled")
-			return
-		end
-
 		local Intent = makeFireIntent(Candidate, Camera, AimPoint, Tool)
-
 		local Now = os.clock()
+
 		if getFireStyle(Tool, Intent) == "Hold" then
-			beginHeldFire(Tool, Intent, Now)
+			if not (FireIsHeld and FireTool == Tool and FireTargetPlayer == Intent.TargetPlayer and FireMode == "Hold") then
+				beginHeldFire(Tool, Intent, Now)
+			end
+
+			-- The simulated M1 stays down so games that loop on the pressed state
+			-- keep firing.  A ready Tool is also re-asserted on the fire interval
+			-- so Activated-only weapon scripts keep shooting while held.
+			if FireIsHeld
+				and FireMode == "Hold"
+				and Now - LastShotAt >= getAutoShootInterval(Tool)
+				and Tool
+				and isToolReady(Tool) then
+				pcall(function()
+					Tool:Activate()
+				end)
+				LastShotAt = Now
+			end
 			return
 		end
 

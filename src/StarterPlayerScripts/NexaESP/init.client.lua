@@ -310,8 +310,7 @@ end
 
 local App = Import("App")
 
--- Own-game integrations are optional.  For example, a game's local weapon
--- controller can expose AimAssist.TryFire / CanUsePenetration here while the
--- default remains the equipped Tool:Activate() path.
+-- Optional local filters/presentation callbacks can be supplied here. Auto
+-- shoot itself always uses the equipped Tool:Activate()/Tool:Deactivate() path.
 local StartOptions = Environment.__NEXA_WOLF_OPTIONS
 Environment.__NEXA_WOLF_RUNTIME = App.start(Import, LoadAsset, StartOptions)
